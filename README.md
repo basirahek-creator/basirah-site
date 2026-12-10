@@ -61,7 +61,7 @@ Answers already submitted keep the question wording the client saw.
 
 1. Open a client, choose **Ask for a review** in the message box, and send it on WhatsApp. This creates a private link (`/v/...`) for that client. It works once.
 2. The client answers on their phone, in English or Arabic. At the end they can agree to have their words shown on your website, and choose how their name appears.
-3. **Reviews** in the admin has two tabs. **Client reviews** shows the summary (average rating, would-recommend score, answer rate), every review, and for each one who agreed: pick the words, edit them, add an Arabic version, and press **Show on website**. **Review questions** lets you change, reorder, hide and add the questions, and choose the kind of answer (stars, 0 to 10, or written).
+3. **Reviews** in the admin shows the summary (average rating, would-recommend score, answer rate), every review, and for each one who agreed: pick the words, edit them, add an Arabic version, and press **Show on website**. **Questions → Review questions** lets you change, reorder, hide and add the review questions, and choose the kind of answer (stars, 0 to 10, or written).
 4. Chosen reviews appear on the website in a "Kind words from our clients" section. Nothing shows unless you choose it and the client agreed.
 
 ## WhatsApp messages and the logo
@@ -70,7 +70,7 @@ WhatsApp cannot attach a picture through a link, so each default message ends wi
 
 ## Delivery deadlines, delay notices and reminders
 
-- **Delivery queue** shows how many reports are overdue, due soon and on track, and a progress bar on each client.
+- **Today** (the admin home page) lists payments to check, then every report to deliver. It shows how many reports are overdue, due soon and on track, and a progress bar on each client.
 - A red or amber **banner** appears on every page when something is overdue or nearly due, and the browser tab shows the count, for example (2) Basirah Admin.
 - **Notify of delay** opens a ready, apologetic message (English or Arabic). Pick the new delivery time you can really keep and the message updates. Sending it is recorded, and the queue shows "Delay notice sent 2h ago". You can edit the wording in Settings under message wording.
 - **Alert me** (on the queue page) gives a notification and a soft sound when a report becomes nearly due or overdue. It works while the admin is open (a pinned tab or the phone app).
@@ -83,7 +83,7 @@ Wherever a mobile or WhatsApp number is entered there is now a country picker (S
 ## Reviews and WhatsApp messages
 
 - After a report is delivered, open the client: a prompt offers **Ask for a review**. It fills a WhatsApp message with the client's private review link.
-- **Reviews > Review questions** lets you edit, reorder, hide and add the questions, and choose how reviewer names appear: the client chooses, always first name, always full name, or always anonymous.
+- **Questions > Review questions** lets you edit, reorder, hide and add the questions, and choose how reviewer names appear: the client chooses, always first name, always full name, or always anonymous.
 - **Reviews > Client reviews** shows the summary (average rating, would-recommend score, answers per question). Press **Show on website** on the reviews you want clients to see, and edit the words or name first if you like.
 - Every WhatsApp message carries a link. WhatsApp turns the link into a card with the Basirah logo. A message itself cannot hold a picture, so set the Basirah logo as your WhatsApp profile photo too.
 - The default messages are written in a warmer Basirah voice and end with a signature. You can still edit them in Settings.
@@ -122,6 +122,18 @@ When a client records a voice answer or uploads a payment receipt, the website s
 - Translation: if a translation fails, the message now ends with a **Reason:** line (for example a wrong key or no credit). If you add `ANTHROPIC_API_KEY` in Netlify (optionally `TRANSLATE_MODEL`), the studio translates on the server. Without it, it tries the browser's own translator, then the paste-it-yourself option.
 - Free translation: if the main translator is missing or fails, the studio switches by itself to a free translator (no key, no cost). It translates plain text, so bold and italic are lost, the wording is basic, and it allows roughly 5,000 characters a day. Read every line before sending.
 - The PDF maker loads from the cdnjs website, so the computer needs internet.
+
+## Simpler screens (December 2026)
+
+- **Contact step:** clients give their name, **mobile number (WhatsApp, +966 already chosen)** and, if they like, an **email**. Older orders keep their single contact.
+- **Package chosen once:** a client who taps a package on the homepage goes straight from contact details to payment. The payment screen shows the package with a **Change** link and the promo code box.
+- **Payment reference** is optional and hidden behind "+ Add a payment reference".
+- **Client panel:** a box at the top always shows the **next step** with one button (Check payment, Write report, Create the private link, Send report, Ask for a review). Report steps move by themselves: saving a draft = in preparation, creating the private link = ready, sending it asks "Did you send the report?" = delivered. Manual buttons are under "Change status by hand".
+- **Notes and consultation save by themselves.** The delivery-note box was removed (old notes still show).
+- **Mobile and email** of each client show at the top of the panel with **Edit/Add**. The message box always uses the saved mobile.
+- **Menu:** Overview and Delivery queue are now one page, **Today**. Revenue totals are on **Growth & revenue**. Both question editors are under **Questions** (two tabs).
+- **Consultation:** a one-tap suggestion books the next working day (Sunday to Thursday) at 7:00 pm Riyadh time.
+- **Report links** work for 14 days and renew by themselves when you send them again.
 
 ## How it works
 - The client now sees the consent text first (one language, or Arabic and English side by side), must tick the box to continue, and the date and language of their consent are saved on their record.

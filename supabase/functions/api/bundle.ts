@@ -88,6 +88,14 @@ var REPORT = ["not_started", "in_progress", "ready", "delivered"];
 var CONSULT = ["not_scheduled", "scheduled", "completed"];
 var METHODS = ["Email", "WhatsApp", "Mobile"];
 var MAX_BODY = 5e5;
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function contactFields(b, contact) {
+  const method = METHODS.includes(b.contact_method) ? b.contact_method : "Email";
+  const extra = str(b.email, 200).toLowerCase();
+  const email = method === "Email" && EMAIL_RE.test(contact) ? contact.toLowerCase() : EMAIL_RE.test(extra) ? extra : "";
+  const phone = method === "Email" ? normPhone(str(b.phone, 40)) : normPhone(contact);
+  return { contact_method: method, contact, email, phone };
+}
 var json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 var fail = (status, error, extra = {}) => json({ error, ...extra }, status);
 var str = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -151,8 +159,7 @@ async function handleSubmit(req, store) {
     price_sar: pki.price,
     list_price: pki.list,
     ...await promoFor(store, b.promo_code, pki, contact, id),
-    contact_method: METHODS.includes(b.contact_method) ? b.contact_method : "Email",
-    contact,
+    ...contactFields(b, contact),
     payment_reference: str(b.payment_reference, 200),
     payment_receipt: str(b.payment_receipt, 2e3),
     payment_method: str(b.payment_method, 80),
@@ -368,8 +375,7 @@ async function handleAdminInner(req, store, env, base = "/api/admin") {
       package_name: pki.name,
       price_sar: pki.price,
       list_price: pki.list,
-      contact_method: METHODS.includes(b.contact_method) ? b.contact_method : "Email",
-      contact,
+      ...contactFields(b, contact),
       payment_reference: str(b.payment_reference, 200),
       payment_receipt: str(b.payment_receipt, 2e3),
       language: "en",
@@ -518,6 +524,22 @@ async function handleAdminInner(req, store, env, base = "/api/admin") {
       next.notes = str(b.notes, 4e3);
       L("Notes updated");
     }
+    if (b.phone !== void 0) {
+      const ph = normPhone(str(b.phone, 40));
+      if (str(b.phone, 40) && !ph) return fail(400, "That mobile number is not valid. Include the country code, for example +966 5X XXX XXXX.");
+      if (ph !== (rec.phone || "")) {
+        next.phone = ph;
+        L(ph ? "Mobile number saved: +" + ph : "Mobile number removed");
+      }
+    }
+    if (b.email !== void 0) {
+      const em = str(b.email, 200).toLowerCase();
+      if (em && !EMAIL_RE.test(em)) return fail(400, "That email address is not valid.");
+      if (em !== (rec.email || "")) {
+        next.email = em;
+        L(em ? "Email saved: " + em : "Email removed");
+      }
+    }
     if (next.history.length === rec.history.length && JSON.stringify({ ...next, history: 0 }) === JSON.stringify({ ...rec, history: 0 })) return json({ submission: rec });
     next.updated_at = t;
     await store.set(keyOf(id), next);
@@ -526,6 +548,12 @@ async function handleAdminInner(req, store, env, base = "/api/admin") {
   return fail(405, "Method not allowed");
 }
 var MAX_DOC = 6e5;
+function bumpReport(rec, to, t, why) {
+  if (rec.payment_status !== "verified" || REPORT.indexOf(rec.report_status) >= REPORT.indexOf(to)) return false;
+  rec.report_status = to;
+  rec.history.push({ at: t, by: "system", action: why });
+  return true;
+}
 async function handleDocs(req, store, id) {
   const m = req.method;
   if (!id && m === "GET") {
@@ -569,6 +597,14 @@ async function handleDocs(req, store, id) {
       submissionId: sid
     };
     await store.set("doc/" + id, rec);
+    const sub = id.startsWith("r-") ? await load(store, id.slice(2)) : null;
+    if (sub) {
+      const t = now(), next = { ...sub, history: [...sub.history] };
+      if (bumpReport(next, "in_progress", t, "Report preparation started (draft saved in the studio)")) {
+        next.updated_at = t;
+        await store.set(keyOf(sub.id), next);
+      }
+    }
     return json({ doc: rec });
   }
   return fail(405, "Method not allowed");
@@ -679,8 +715,9 @@ var DEFAULT_GREETING = { en: "*Hello Basirah* \u{1F33F}\nI would like to begin m
 var upGreet = (s) => s && s.wa_greeting ? { ...s, wa_greeting: { en: [OLD_GREETING.en, PREV_GREETING.en].includes(s.wa_greeting.en) ? DEFAULT_GREETING.en : s.wa_greeting.en, ar: [OLD_GREETING.ar, PREV_GREETING.ar].includes(s.wa_greeting.ar) ? DEFAULT_GREETING.ar : s.wa_greeting.ar } } : s;
 var emptySettings = () => ({ business_name: "Basirah", whatsapp: [], wa_greeting: { ...DEFAULT_GREETING }, show_default_qr: true, payments: [], templates: {}, questions: null, review_name: "choose", packages: null, promo: null, info: null, review_questions: null, updated_at: null });
 function normPhone(v) {
-  const raw = String(v || "").trim();
+  const raw = String(v || "").trim().replace(/[\u0660-\u0669]/g, (c) => c.charCodeAt(0) - 1632).replace(/[\u06F0-\u06F9]/g, (c) => c.charCodeAt(0) - 1776);
   let d = raw.replace(/\D/g, "");
+  if (/^(00)?9660\d{9}$/.test(d)) d = d.replace(/^(00)?9660/, "$1966");
   if (raw.startsWith("00")) d = d.slice(2);
   else if (/^05\d{8}$/.test(d)) d = "966" + d.slice(1);
   else if (/^5\d{8}$/.test(d)) d = "966" + d;
@@ -926,6 +963,7 @@ async function handlePdf(req, store, rec) {
     await store.set("pdftok/" + token, { sid: id });
     await store.set("pdfmeta/" + id, meta);
     const next = { ...rec, history: [...rec.history, { at: t, by: "admin", action: old ? "Report PDF updated (same private link)" : "Report PDF published with a private link" }], updated_at: t };
+    bumpReport(next, "ready", t, "Report marked ready to send (private link created)");
     await store.set(keyOf(id), next);
     return json({ pdf_link: pdfLink(meta), submission: next });
   }
