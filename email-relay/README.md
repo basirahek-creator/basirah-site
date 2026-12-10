@@ -25,6 +25,14 @@ No redeploy is needed. Check `https://basirah-site.pages.dev/api/health`: it now
 ## 3. Try it
 Open a client who has an email address (or add yours with **Edit** under Client), write a message, press **Send email**. The activity list and the "Messages sent" list show **Sent**, or **Failed** with the reason.
 
+## Update to version 2 (PDF attached to report emails)
+If you set the relay up before December 2026, update it once so report emails carry the PDF itself:
+1. Open your **Basirah email relay** project at script.google.com.
+2. Select all the code in `Code.gs`, delete it, paste **all** of the new `email-relay/Code.gs`, press **Save**.
+3. **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.** The URL stays the same, so nothing changes in Supabase.
+
+Until you update it, emails still go out, without the attachment; "Messages sent" then says *PDF not attached*.
+
 ## Good to know
 - If you change `Code.gs` later, use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**, so the same URL keeps working.
 - Over the daily limit, the email is not sent and the admin says so; use WhatsApp or the **Email** button (your own mail app) that day.

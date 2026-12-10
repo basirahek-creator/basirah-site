@@ -217,7 +217,7 @@ const valuesOf = async (store, prefix) => (store.listValues ? store.listValues(p
 /* ---------------- send log: every WhatsApp or email sent to a client (Supabase table send_log; the main store when it is missing) ----------------
    status: opened = WhatsApp or the email app was opened with the message ready (you press send there)
            confirmed = you confirmed it was sent · sent = the server sent the email · failed = the email could not be sent (detail says why) */
-const SEND_CH = ['whatsapp', 'email', 'copy'], SEND_ST = ['opened', 'confirmed', 'sent', 'failed'];
+const SEND_CH = ['whatsapp', 'email', 'copy', 'share'], SEND_ST = ['opened', 'confirmed', 'sent', 'failed'];
 let sendSeq = 0;
 async function logSend(store, row) {
   const r = { created_at: now(), submission_id: row.submission_id, client_name: str(row.client_name, 200), channel: row.channel, kind: str(row.kind, 40), recipient: str(row.recipient, 200), status: row.status, detail: str(row.detail, 300) };
@@ -370,7 +370,7 @@ async function handleAdminInner(req, store, env, base = '/api/admin') {
   }
   if (parts[2] === 'contact' && m === 'POST') {            // a message to the client was started: keep a note in the history
     let b = {}; try { b = await req.json(); } catch {}
-    const ch = { whatsapp: 'WhatsApp', email: 'email', copy: 'copied to send elsewhere' }[b.channel];
+    const ch = { whatsapp: 'WhatsApp', email: 'email', copy: 'copied to send elsewhere', share: 'PDF shared from the share menu' }[b.channel];
     if (!ch) return fail(400, 'Unknown channel');
     const status = b.status === 'confirmed' ? 'confirmed' : 'opened';
     await logSend(store, { submission_id: id, client_name: rec.full_name, channel: b.channel, kind: str(b.tpl, 40) || 'custom', recipient: str(b.to, 200), status });
@@ -600,6 +600,7 @@ export function emailHtml(text, lang, origin = '') {
 <div style="border-top:3px solid #B8914A;padding:12px 24px;color:#587571;font-size:12.5px">${ar ? 'بصيرة · تأمّل ذاتي، وليس تشخيصاً.' : 'Basirah · Self-reflection, not diagnosis.'}${origin ? ' · <a href="' + esc(origin) + '" style="color:#587571">' + esc(origin.replace(/^https?:\/\//, '')) + '</a>' : ''}</div>
 </div></body></html>`;
 }
+const MAX_ATTACH = 15 * 1024 * 1024;   // Gmail allows 25 MB; the file travels as base64 (a third bigger)
 async function handleEmail(req, store, env, rec, fetchImpl = fetch) {
   let b = {}; try { b = await req.json(); } catch { return fail(400, 'Invalid JSON'); }
   const to = emailOf(rec), text = str(b.text, 8000), lang = b.lang === 'ar' ? 'ar' : 'en', kind = str(b.tpl, 40) || 'custom';
@@ -609,13 +610,20 @@ async function handleEmail(req, store, env, rec, fetchImpl = fetch) {
   if (/\/r\/[A-Za-z0-9_-]{10,40}/.test(text)) await renewPdfLink(store, rec.id);   // the client gets a full 14 days from now
   const subject = str(b.subject, 200) || (kind === 'report' ? (lang === 'ar' ? 'تقريرك من بصيرة جاهز' : 'Your Basirah report is ready') : (lang === 'ar' ? 'رسالة من بصيرة' : 'A message from Basirah'));
   const origin = new URL(req.url).origin;
+  // report emails carry the PDF itself as an attachment (as well as the private link), when one has been published
+  let attachment = null;
+  if (b.attach !== false && (kind === 'report' || kind === 'report_file')) {
+    const pm = await store.get('pdfmeta/' + rec.id), buf = pm && (await store.getBin('pdf/' + pm.token));
+    if (buf && buf.length <= MAX_ATTACH) attachment = { name: ('Basirah Report - ' + rec.full_name).replace(/[\\/:*?"<>|]/g, '').slice(0, 80) + '.pdf', type: 'application/pdf', data: Buffer.from(buf).toString('base64') };
+  }
   let ok = false, detail = '';
   try {
     const r = await fetchImpl(env.EMAIL_RELAY_URL, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, redirect: 'follow',
-      body: JSON.stringify({ key: env.EMAIL_RELAY_KEY, to, subject, text: text.replace(/\*([^*\n]+)\*/g, '$1'), html: emailHtml(text, lang, origin), name: env.EMAIL_FROM_NAME || (lang === 'ar' ? 'بصيرة من إحسان' : 'Basirah by EhsanKey') }) });
+      body: JSON.stringify({ key: env.EMAIL_RELAY_KEY, to, subject, text: text.replace(/\*([^*\n]+)\*/g, '$1'), html: emailHtml(text, lang, origin), name: env.EMAIL_FROM_NAME || (lang === 'ar' ? 'بصيرة من إحسان' : 'Basirah by EhsanKey'), ...(attachment ? { attachment } : {}) }) });
     const j = await r.json().catch(() => ({}));
     ok = r.ok && j.ok === true;
-    detail = ok ? (typeof j.remaining === 'number' ? j.remaining + ' emails left today' : '') : (j.error || 'HTTP ' + r.status);
+    const att = !attachment ? '' : j.attached === true ? 'PDF attached' : 'PDF not attached (update the Google email script, see email-relay/README.md)';
+    detail = ok ? [att, typeof j.remaining === 'number' ? j.remaining + ' emails left today' : ''].filter(Boolean).join(' · ') : (j.error || 'HTTP ' + r.status);
   } catch (e) { detail = 'Could not reach the email relay: ' + String(e?.message || e).slice(0, 120); }
   await logSend(store, { submission_id: rec.id, client_name: rec.full_name, channel: 'email', kind, recipient: to, status: ok ? 'sent' : 'failed', detail });
   const t = now(), next = { ...rec, history: [...rec.history, { at: t, by: 'admin', action: ok ? 'Email sent to ' + to + ' (' + (kind === 'custom' ? 'own message' : kind) + ')' : 'Email to ' + to + ' failed: ' + detail }], updated_at: t, ...(ok ? { last_contacted_at: t } : {}) };

@@ -443,6 +443,9 @@ assert.equal((await getF(upUrl)).status, 404);
   assert.equal(c1, 200); assert.equal(j1.sends[0].status, 'opened'); assert.equal(j1.sends[0].channel, 'whatsapp'); assert.equal(j1.sends[0].recipient, '966551234567');
   [c1, j1] = await A('POST', '/api/admin/submissions/BSR-MAIL01/contact', { channel: 'whatsapp', tpl: 'report', status: 'confirmed' });
   assert.equal(j1.sends.length, 2); assert.equal(j1.sends.filter((x) => x.status === 'confirmed').length, 1);
+  [c1, j1] = await A('POST', '/api/admin/submissions/BSR-MAIL01/contact', { channel: 'share', tpl: 'report_file' });   // PDF shared from the phone's share menu
+  assert.equal(c1, 200); assert.equal(j1.sends[0].channel, 'share'); assert.match(j1.submission.history.at(-1).action, /PDF shared/);
+  assert.equal((await A('POST', '/api/admin/submissions/BSR-MAIL01/contact', { channel: 'fax' }))[0], 400);
   // email: the relay gets the address, the key, plain text and branded HTML
   const realFetch = globalThis.fetch; let seen = null;
   globalThis.fetch = async (u, init) => { seen = { u, body: JSON.parse(init.body) }; return new Response(JSON.stringify({ ok: true, remaining: 97 }), { status: 200 }); };
@@ -453,8 +456,17 @@ assert.equal((await getF(upUrl)).status, 404);
   assert.equal(c2, 200); assert.equal(seen.u, 'https://relay.test/exec'); assert.equal(seen.body.key, 'k1'); assert.equal(seen.body.to, 'client@example.com');
   assert.ok(!seen.body.text.includes('*')); assert.match(seen.body.html, /dir="rtl"/); assert.match(seen.body.html, /افتح تقريرك/);
   assert.equal(j2.sends[0].status, 'sent'); assert.match(j2.sends[0].detail, /97/);
+  // the report PDF goes along as an attachment; an old relay that ignores it is reported
+  assert.equal(seen.body.attachment.type, 'application/pdf'); assert.match(seen.body.attachment.name, /^Basirah Report - Test User\.pdf$/);
+  assert.deepEqual([...Buffer.from(seen.body.attachment.data, 'base64')], [...pdfBytes]);
+  assert.match(j2.sends[0].detail, /PDF not attached/);
   assert.equal(j2.submission.report_status, 'delivered');                                        // a report email that went out = delivered
   assert.ok(Date.parse((await es.get('pdfmeta/BSR-MAIL01')).expires_at) > Date.now() + 13 * 86400000);   // and the link got a fresh 14 days
+  globalThis.fetch = async (u, init) => { seen = { u, body: JSON.parse(init.body) }; return new Response(JSON.stringify({ ok: true, attached: true, remaining: 96 }), { status: 200 }); };
+  [c2, j2] = await A('POST', '/api/admin/submissions/BSR-MAIL01/email', { tpl: 'report_file', text: 'Your report is attached.' });
+  assert.equal(c2, 200); assert.ok(seen.body.attachment); assert.match(j2.sends[0].detail, /^PDF attached · 96 emails left today$/);
+  [c2, j2] = await A('POST', '/api/admin/submissions/BSR-MAIL01/email', { tpl: 'custom', text: 'Hello' });
+  assert.equal(seen.body.attachment, undefined);                                               // ordinary messages carry no file
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: 'daily limit reached' }), { status: 200 });
   [c2, j2] = await A('POST', '/api/admin/submissions/BSR-MAIL01/email', { tpl: 'custom', text: 'Hello' });
   assert.equal(c2, 502); assert.match(j2.error, /daily limit/); assert.equal(j2.sends[0].status, 'failed');
@@ -462,7 +474,7 @@ assert.equal((await getF(upUrl)).status, 404);
   assert.equal((await A('POST', '/api/admin/submissions/BSR-MAIL02/email', { text: 'Hi' }))[0], 400);              // no email address
   assert.equal((await A('POST', '/api/admin/submissions/BSR-MAIL01/email', { text: 'Hi' }, { ADMIN_PASSWORD: 'pw' }))[1].code, 'email_off');
   assert.equal((await A('GET', '/api/admin/submissions/BSR-MAIL01'))[1].email_enabled, true);
-  assert.equal((await A('GET', '/api/admin/submissions/BSR-MAIL01'))[1].sends.length, 4);
+  assert.equal((await A('GET', '/api/admin/submissions/BSR-MAIL01'))[1].sends.length, 7);
   await A('DELETE', '/api/admin/submissions/BSR-MAIL01');                                         // deleting a client removes their log too
   assert.equal((await es.list('sendlog/BSR-MAIL01.')).length, 0);
   assert.match(emailHtml('Hi *Sara*\n\nhttps://x.test/r/AbCdEfGhIjK', 'en'), /<b>Sara<\/b>[\s\S]*Open your report/);

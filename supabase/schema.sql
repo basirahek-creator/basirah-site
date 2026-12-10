@@ -17,7 +17,7 @@ create table if not exists public.send_log (
   created_at timestamptz not null default now(),
   submission_id text not null,            -- the order code, e.g. BSR-AB12C
   client_name text,
-  channel text not null,                  -- whatsapp | email | copy
+  channel text not null,                  -- whatsapp | email | copy | share
   kind text,                              -- which message: report, received, review, custom ...
   recipient text,                         -- the number or email address
   status text not null,                   -- opened | confirmed | sent | failed

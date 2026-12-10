@@ -454,7 +454,7 @@ async function handleAdminInner(req, store, env, base = "/api/admin") {
       b = await req.json();
     } catch {
     }
-    const ch = { whatsapp: "WhatsApp", email: "email", copy: "copied to send elsewhere" }[b.channel];
+    const ch = { whatsapp: "WhatsApp", email: "email", copy: "copied to send elsewhere", share: "PDF shared from the share menu" }[b.channel];
     if (!ch) return fail(400, "Unknown channel");
     const status = b.status === "confirmed" ? "confirmed" : "opened";
     await logSend(store, { submission_id: id, client_name: rec.full_name, channel: b.channel, kind: str(b.tpl, 40) || "custom", recipient: str(b.to, 200), status });
@@ -754,6 +754,7 @@ function emailHtml(text, lang, origin = "") {
 <div style="border-top:3px solid #B8914A;padding:12px 24px;color:#587571;font-size:12.5px">${ar ? "\u0628\u0635\u064A\u0631\u0629 \xB7 \u062A\u0623\u0645\u0651\u0644 \u0630\u0627\u062A\u064A\u060C \u0648\u0644\u064A\u0633 \u062A\u0634\u062E\u064A\u0635\u0627\u064B." : "Basirah \xB7 Self-reflection, not diagnosis."}${origin ? ' \xB7 <a href="' + esc(origin) + '" style="color:#587571">' + esc(origin.replace(/^https?:\/\//, "")) + "</a>" : ""}</div>
 </div></body></html>`;
 }
+var MAX_ATTACH = 15 * 1024 * 1024;
 async function handleEmail(req, store, env, rec, fetchImpl = fetch) {
   let b = {};
   try {
@@ -768,17 +769,23 @@ async function handleEmail(req, store, env, rec, fetchImpl = fetch) {
   if (/\/r\/[A-Za-z0-9_-]{10,40}/.test(text)) await renewPdfLink(store, rec.id);
   const subject = str(b.subject, 200) || (kind === "report" ? lang === "ar" ? "\u062A\u0642\u0631\u064A\u0631\u0643 \u0645\u0646 \u0628\u0635\u064A\u0631\u0629 \u062C\u0627\u0647\u0632" : "Your Basirah report is ready" : lang === "ar" ? "\u0631\u0633\u0627\u0644\u0629 \u0645\u0646 \u0628\u0635\u064A\u0631\u0629" : "A message from Basirah");
   const origin = new URL(req.url).origin;
+  let attachment = null;
+  if (b.attach !== false && (kind === "report" || kind === "report_file")) {
+    const pm2 = await store.get("pdfmeta/" + rec.id), buf = pm2 && await store.getBin("pdf/" + pm2.token);
+    if (buf && buf.length <= MAX_ATTACH) attachment = { name: ("Basirah Report - " + rec.full_name).replace(/[\\/:*?"<>|]/g, "").slice(0, 80) + ".pdf", type: "application/pdf", data: Buffer.from(buf).toString("base64") };
+  }
   let ok = false, detail = "";
   try {
     const r = await fetchImpl(env.EMAIL_RELAY_URL, {
       method: "POST",
       headers: { "content-type": "text/plain;charset=utf-8" },
       redirect: "follow",
-      body: JSON.stringify({ key: env.EMAIL_RELAY_KEY, to, subject, text: text.replace(/\*([^*\n]+)\*/g, "$1"), html: emailHtml(text, lang, origin), name: env.EMAIL_FROM_NAME || (lang === "ar" ? "\u0628\u0635\u064A\u0631\u0629 \u0645\u0646 \u0625\u062D\u0633\u0627\u0646" : "Basirah by EhsanKey") })
+      body: JSON.stringify({ key: env.EMAIL_RELAY_KEY, to, subject, text: text.replace(/\*([^*\n]+)\*/g, "$1"), html: emailHtml(text, lang, origin), name: env.EMAIL_FROM_NAME || (lang === "ar" ? "\u0628\u0635\u064A\u0631\u0629 \u0645\u0646 \u0625\u062D\u0633\u0627\u0646" : "Basirah by EhsanKey"), ...attachment ? { attachment } : {} })
     });
     const j = await r.json().catch(() => ({}));
     ok = r.ok && j.ok === true;
-    detail = ok ? typeof j.remaining === "number" ? j.remaining + " emails left today" : "" : j.error || "HTTP " + r.status;
+    const att = !attachment ? "" : j.attached === true ? "PDF attached" : "PDF not attached (update the Google email script, see email-relay/README.md)";
+    detail = ok ? [att, typeof j.remaining === "number" ? j.remaining + " emails left today" : ""].filter(Boolean).join(" \xB7 ") : j.error || "HTTP " + r.status;
   } catch (e) {
     detail = "Could not reach the email relay: " + String(e?.message || e).slice(0, 120);
   }
