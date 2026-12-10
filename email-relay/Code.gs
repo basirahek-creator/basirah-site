@@ -1,4 +1,4 @@
-// Basirah email relay (free). Sends email FROM the Gmail account that owns this script (ehsankey.ek@gmail.com).
+// Basirah email relay (free). Sends email FROM the Gmail account that owns this script (basirah.ek@gmail.com).
 // Paste this whole file at script.google.com while signed in as that account. Steps: email-relay/README.md
 // Limit: Gmail lets a free account email about 100 people a day through Apps Script.
 
