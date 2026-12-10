@@ -83,6 +83,15 @@ export const REPORT = ['not_started', 'in_progress', 'ready', 'delivered'];
 export const CONSULT = ['not_scheduled', 'scheduled', 'completed'];
 const METHODS = ['Email', 'WhatsApp', 'Mobile'];
 const MAX_BODY = 500_000;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// how to reach a client: the main contact as before, plus a clean phone (wa.me digits) and email when we have them
+function contactFields(b, contact) {
+  const method = METHODS.includes(b.contact_method) ? b.contact_method : 'Email';
+  const extra = str(b.email, 200).toLowerCase();
+  const email = method === 'Email' && EMAIL_RE.test(contact) ? contact.toLowerCase() : EMAIL_RE.test(extra) ? extra : '';
+  const phone = method === 'Email' ? normPhone(str(b.phone, 40)) : normPhone(contact);
+  return { contact_method: method, contact, email, phone };
+}
 
 const json = (o, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -135,7 +144,7 @@ export async function handleSubmit(req, store) {
     id, source: 'site', created_at: t, updated_at: t,
     full_name: name, package: pkg, package_name: pki.name, price_sar: pki.price, list_price: pki.list,
     ...(await promoFor(store, b.promo_code, pki, contact, id)),
-    contact_method: METHODS.includes(b.contact_method) ? b.contact_method : 'Email', contact,
+    ...contactFields(b, contact),
     payment_reference: str(b.payment_reference, 200), payment_receipt: str(b.payment_receipt, 2000), payment_method: str(b.payment_method, 80),
     language: b.language === 'ar' ? 'ar' : 'en', answers,
     consent_at: b.consent_given === true && b.consent_at && !isNaN(Date.parse(b.consent_at)) ? new Date(b.consent_at).toISOString() : null,
@@ -305,7 +314,7 @@ async function handleAdminInner(req, store, env, base = '/api/admin') {
     const free = b.free === true;
     const rec = {
       id: nid, source: 'manual', created_at: when, updated_at: t, full_name: name, package: pkg, package_name: pki.name, price_sar: pki.price, list_price: pki.list,
-      contact_method: METHODS.includes(b.contact_method) ? b.contact_method : 'Email', contact,
+      ...contactFields(b, contact),
       payment_reference: str(b.payment_reference, 200), payment_receipt: str(b.payment_receipt, 2000), language: 'en', answers: [], consent_at: null, consent_language: 'en',
       payment_status: 'pending', report_status: 'not_started', consult_status: pki.consult ? 'not_scheduled' : null, consult_at: null,
       verified_at: null, delivered_at: null, delivery_note: '', notes: str(b.notes, 4000),
@@ -417,6 +426,16 @@ async function handleAdminInner(req, store, env, base = '/api/admin') {
       }
     }
     if (b.notes !== undefined && str(b.notes, 4000) !== rec.notes) { next.notes = str(b.notes, 4000); L('Notes updated'); }
+    if (b.phone !== undefined) {           // the admin can save or correct the client's mobile number (used for WhatsApp)
+      const ph = normPhone(str(b.phone, 40));
+      if (str(b.phone, 40) && !ph) return fail(400, 'That mobile number is not valid. Include the country code, for example +966 5X XXX XXXX.');
+      if (ph !== (rec.phone || '')) { next.phone = ph; L(ph ? 'Mobile number saved: +' + ph : 'Mobile number removed'); }
+    }
+    if (b.email !== undefined) {
+      const em = str(b.email, 200).toLowerCase();
+      if (em && !EMAIL_RE.test(em)) return fail(400, 'That email address is not valid.');
+      if (em !== (rec.email || '')) { next.email = em; L(em ? 'Email saved: ' + em : 'Email removed'); }
+    }
     if (next.history.length === rec.history.length && JSON.stringify({ ...next, history: 0 }) === JSON.stringify({ ...rec, history: 0 })) return json({ submission: rec });
     next.updated_at = t;
     await store.set(keyOf(id), next);
@@ -538,8 +557,9 @@ const emptySettings = () => ({ business_name: 'Basirah', whatsapp: [], wa_greeti
 
 /* Saudi style numbers (05xxxxxxxx, 5xxxxxxxx, +966..., 00966...) become plain international digits for wa.me links. */
 export function normPhone(v) {
-  const raw = String(v || '').trim();
+  const raw = String(v || '').trim().replace(/[\u0660-\u0669]/g, (c) => c.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, (c) => c.charCodeAt(0) - 0x6F0);   // Arabic digits too
   let d = raw.replace(/\D/g, '');
+  if (/^(00)?9660\d{9}$/.test(d)) d = d.replace(/^(00)?9660/, '$1966');      // +966 05X... : the 0 after the country code is dropped
   if (raw.startsWith('00')) d = d.slice(2);
   else if (/^05\d{8}$/.test(d)) d = '966' + d.slice(1);
   else if (/^5\d{8}$/.test(d)) d = '966' + d;

@@ -522,7 +522,7 @@ const SORTS={new:['Newest first',(a,b)=>b.created_at.localeCompare(a.created_at)
 function filtered(){
   const q=st.q.trim().toLowerCase();
   return st.subs.filter(s=>(!st.fPay||(st.fPay==='flag'?(s.payment_status==='pending'&&hasFlags(s)):st.fPay==='free'?s.is_free===true:st.fPay==='paid'?(s.payment_status==='verified'&&!s.is_free):s.payment_status===st.fPay))&&(!st.fRep||s.report_status===st.fRep)&&(!st.fPkg||s.package===st.fPkg)&&
-    (!q||[s.full_name,s.contact,s.payment_reference,s.id].some(v=>String(v||'').toLowerCase().includes(q)))).sort(SORTS[st.sort][1]);
+    (!q||[s.full_name,s.contact,s.phone,s.email,s.payment_reference,s.id].some(v=>String(v||'').toLowerCase().includes(q)))).sort(SORTS[st.sort][1]);
 }
 const hasFlags=s=>Array.isArray(s.pay_flags)&&s.pay_flags.length>0;
 const flagChip=s=>s.payment_status==='pending'&&hasFlags(s)?` <span class="bd amber" title="${esc(s.pay_flags.map(f=>f.text).join(' | '))}"><i></i>Check</span>`:'';
@@ -551,7 +551,7 @@ function renderResults(){
    <td class="main-c"><span class="nm" dir="auto">${esc(s.full_name)}</span><span class="sm2">${esc(s.id)}${s.source==='manual'?' · added manually':''}${s.has_report?' · report drafted':''}</span></td>
    <td data-l="Package">${esc(PK[s.package].name)}</td><td class="num" data-l="Amount">${s.is_free?'Free':money(s.price_sar)}</td>
    <td data-l="Payment">${payBadge(s)}${flagChip(s)}${s.payment_status==='verified'&&isOverdue(s)?' <span class="bd red"><i></i>Overdue</span>':''}</td><td data-l="Report">${badge(REPL,s.report_status)}</td>
-   <td data-l="Contact"><span dir="ltr">${esc(s.contact)}</span><span class="sm2">${esc(s.contact_method)}</span></td></tr>`).join('')}</tbody></table></div>
+   <td data-l="Contact"><span dir="ltr">${esc(contactText(s))}</span></td></tr>`).join('')}</tbody></table></div>
    <div class="pg"><span>Showing ${from+1}–${from+rows.length} of ${all.length}${all.length!==st.subs.length?` (filtered from ${st.subs.length})`:''}</span>
    <span class="b"><label class="hint" for="ps">Rows</label><select id="ps" style="width:auto">${[10,25,50,100].map(n=>`<option ${n===st.size?'selected':''}>${n}</option>`).join('')}</select>
    <button class="btn sm o" id="pp" ${st.page<=1?'disabled':''}>Previous</button><span>Page ${st.page} of ${pages}</span><button class="btn sm o" id="pn" ${st.page>=pages?'disabled':''}>Next</button></span></div>`;
@@ -561,8 +561,8 @@ function renderResults(){
 }
 function exportCsv(){
   const rows=filtered(),cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
-  const head=['Code','Received','Name','Package','Amount (SAR)','Contact method','Contact','Payment reference','Paid with','Payment status','Report status','Payment verified','Report delivered','Free order','Promo code','Value given free (SAR)','Campaign or reason'];
-  const csv=[head,...rows.map(s=>[s.id,s.created_at,s.full_name,PK[s.package].name,s.price_sar,s.contact_method,s.contact,s.payment_reference,s.payment_method||'',s.is_free?'Free':PAYL[s.payment_status][0],REPL[s.report_status][0],s.verified_at||'',s.delivered_at||'',s.is_free?'Yes':'',s.promo_code||'',s.is_free?(s.free_value_sar||0):'',s.promo_campaign||s.free_label||''])].map(r=>r.map(cell).join(',')).join('\r\n');
+  const head=['Code','Received','Name','Package','Amount (SAR)','Mobile','Email','Payment reference','Paid with','Payment status','Report status','Payment verified','Report delivered','Free order','Promo code','Value given free (SAR)','Campaign or reason'];
+  const csv=[head,...rows.map(s=>[s.id,s.created_at,s.full_name,PK[s.package].name,s.price_sar,phoneOf(s)?'+'+phoneOf(s):'',emailOf(s),s.payment_reference,s.payment_method||'',s.is_free?'Free':PAYL[s.payment_status][0],REPL[s.report_status][0],s.verified_at||'',s.delivered_at||'',s.is_free?'Yes':'',s.promo_code||'',s.is_free?(s.free_value_sar||0):'',s.promo_campaign||s.free_label||''])].map(r=>r.map(cell).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));a.download='basirah-submissions-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();toast('Exported '+rows.length+' submission'+(rows.length===1?'':'s'));
 }
 
@@ -607,7 +607,7 @@ setInterval(checkAlarms,30000);
 document.addEventListener('click',e=>{if(e.target.closest('[data-go-queue]'))go('delivery')});
 function icsFor(list){
   const z=t=>new Date(t).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const esc2=x=>String(x).replace(/([,;\\])/g,'\\$1').replace(/\n/g,'\\n');
-  const ev=list.map(s=>{const du=dueAt(s);return ['BEGIN:VEVENT','UID:'+s.id+'@basirah','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(du-30*60000),'DTEND:'+z(du),'SUMMARY:'+esc2('Send Basirah report: '+s.full_name),'DESCRIPTION:'+esc2(PK[s.package].name+' · '+s.contact_method+': '+s.contact+' · code '+s.id),
+  const ev=list.map(s=>{const du=dueAt(s);return ['BEGIN:VEVENT','UID:'+s.id+'@basirah','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(du-30*60000),'DTEND:'+z(du),'SUMMARY:'+esc2('Send Basirah report: '+s.full_name),'DESCRIPTION:'+esc2(PK[s.package].name+' · '+contactText(s)+' · code '+s.id),
     'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2('Due soon: '+s.full_name),'TRIGGER:-PT3H','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2('Due in 1 hour: '+s.full_name),'TRIGGER:-PT1H','END:VALARM','END:VEVENT'].join('\r\n')}).join('\r\n');
   return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Basirah//Delivery//EN\r\nCALSCALE:GREGORIAN\r\n'+ev+'\r\nEND:VCALENDAR\r\n';
 }
@@ -619,7 +619,7 @@ function vDelivery(m){
   const late=q.filter(s=>dueState(s)==='late'),soon=q.filter(s=>dueState(s)==='soon'),ok=q.length-late.length-soon.length;
   const row=s=>{const du=dueAt(s),left=du-Date.now(),k=dueState(s),pc=Math.max(0,Math.min(100,100-left/DAY*100));
     const sent=s.delay_notice_at?`<span class="nt">Delay notice sent ${ago(s.delay_notice_at)} ago</span>`:'';
-    return `<tr data-open="${esc(s.id)}" tabindex="0"><td class="main-c"><span class="nm" dir="auto">${esc(s.full_name)}</span><span class="sm2" dir="ltr">${esc(s.contact_method)} · ${esc(s.contact)}${s.has_report?' · report drafted':''}</span></td>
+    return `<tr data-open="${esc(s.id)}" tabindex="0"><td class="main-c"><span class="nm" dir="auto">${esc(s.full_name)}</span><span class="sm2" dir="ltr">${esc(contactText(s))}${s.has_report?' · report drafted':''}</span></td>
    <td data-l="Package">${esc(PK[s.package].name)}</td><td data-l="Verified">${fmtD(s.verified_at)}</td>
    <td data-l="Due"><b class="r ${k==='late'?'late':k==='soon'?'soon':''}">${left<0?'Overdue '+span(-left):'In '+span(left)}</b><div class="pb ${k==='ok'?'':k}" aria-hidden="true"><i style="width:${pc}%"></i></div>${sent}</td>
    <td data-l="Report">${badge(REPL,s.report_status)}</td><td data-l="Consultation">${s.consult_status?esc(CONL[s.consult_status]):'—'}</td>
@@ -642,7 +642,7 @@ function vDelivery(m){
   $$('[data-delay]',m).forEach(b=>b.onclick=e=>{e.stopPropagation();openDrawer(b.dataset.delay,'delay')});
   $$('tbody tr',m).forEach(tr=>{tr.onclick=()=>openDrawer(tr.dataset.open);tr.onkeydown=e=>{if(e.target===tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDrawer(tr.dataset.open)}}});
   $$('[data-next]',m).forEach(b=>b.onclick=async e=>{e.stopPropagation();const s=st.subs.find(x=>x.id===b.dataset.next),[lbl,to]=NEXT[s.report_status];
-    if(to==='delivered'&&!await confirmBox({title:'Mark as delivered?',body:`Only do this once the report has been sent to ${s.full_name} (${s.contact_method}: ${s.contact}).`,ok:'Yes, it was sent'}))return;
+    if(to==='delivered'&&!await confirmBox({title:'Mark as delivered?',body:`Only do this once the report has been sent to ${s.full_name} (${contactText(s)}).`,ok:'Yes, it was sent'}))return;
     b.disabled=true;b.innerHTML='<span class="sp"></span>';await patchById(s.id,{report_status:to},to==='delivered'?'Marked as delivered':lbl==='Start preparing'?'Report preparation started':'Marked ready to send');renderBody()});
   const tp=$('#topay');if(tp)tp.onclick=()=>go('submissions',{fPay:'pending'});
 }
@@ -1052,8 +1052,8 @@ function addDialog(){
   const prev=document.activeElement,o=document.createElement('div');o.className='cf';
   o.innerHTML=`<form class="cfb" style="max-width:560px" role="dialog" aria-modal="true" aria-labelledby="adt" novalidate><h3 id="adt">Record an order manually</h3><p>Use this when an order reaches you outside the website, for example during downtime, by WhatsApp, by bank transfer, in person, or any other exception. It joins the same queue and follows the same steps.</p>
   <div class="fgrid"><div class="fld full"><label for="a1">Full name</label><input id="a1" type="text" autocomplete="off"></div>
-  <div class="fld"><label for="a2">Contact method</label><select id="a2"><option>Email</option><option>WhatsApp</option><option>Mobile</option></select></div>
-  <div class="fld"><label for="a3">Contact</label><div id="a3w"><input id="a3" type="text" dir="ltr" autocomplete="off" placeholder="name@example.com"></div></div>
+  <div class="fld"><label for="a3">Mobile (WhatsApp)</label>${phoneField('a3','')}</div>
+  <div class="fld"><label for="a3e">Email (optional)</label><input id="a3e" type="email" dir="ltr" autocomplete="off" placeholder="name@example.com"></div>
   <div class="fld"><label for="a4">Package</label><select id="a4">${Object.entries(PK).map(([k,p])=>`<option value="${k}">${esc(p.name)} · ${money(p.price)}</option>`).join('')}</select></div>
   <div class="fld full"><label class="chk" style="margin:0"><input type="checkbox" id="afree"><span><b>This is a free order (a gift).</b> No payment needed. It opens the report steps straight away and is not counted as revenue.</span></label></div>
   <div class="fld full" id="afw" hidden><label for="afr">Why is it free? (for your records)</label><select id="afr"><option>Gift for a friend or family</option><option>Partner or staff</option><option>Giveaway or campaign</option><option>Feedback or testing</option><option>Other</option></select></div>
@@ -1067,14 +1067,14 @@ function addDialog(){
   const kd=e=>{if(e.key==='Escape'&&!ccOpen){e.stopPropagation();done()}};document.addEventListener('keydown',kd,true);
   o.onclick=e=>{if(e.target===o||e.target.closest('[data-r]'))done()};
   $('#afree',o).onchange=e=>{$('#afw',o).hidden=!e.target.checked;$$('[data-pay]',o).forEach(x=>x.hidden=e.target.checked)};
-  $('#a2',o).onchange=e=>{$('#a3w',o).innerHTML=e.target.value==='Email'?'<input id="a3" type="text" dir="ltr" autocomplete="off" placeholder="name@example.com">':phoneField('a3','')};
-  $('form',o).onsubmit=async e=>{e.preventDefault();const g=i=>$('#'+i,o),v=i=>g(i).value.trim(),bad=(i,m)=>{$('#ae',o).textContent=m;g(i).setAttribute('aria-invalid','true');g(i).focus()};
+  $('#a5',o).value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh'}).format(new Date());   // today in Riyadh, as YYYY-MM-DD
+  $('form',o).onsubmit=async e=>{e.preventDefault();const g=i=>$('#'+i,o),v=i=>g(i).value.trim(),bad=(i,m)=>{$('#ae',o).textContent=m;const el=g(i).type==='hidden'?g(i).closest('.phr').querySelector('.nat'):g(i);el.setAttribute('aria-invalid','true');el.focus()};
     $$('[aria-invalid]',o).forEach(x=>x.removeAttribute('aria-invalid'));$('#ae',o).textContent='';
-    if(!v('a1'))return bad('a1','Enter the client’s full name.');if(!v('a3'))return bad('a3','Enter the client’s contact.');if(v('a2')!=='Email'&&!normPh(v('a3')))return bad('a3','Enter a valid phone number.');
+    if(!v('a1'))return bad('a1','Enter the client’s full name.');const ph=v('a3'),em=v('a3e');if(!ph&&!em)return bad('a3e','Enter the client’s mobile number or email.');if(ph&&!normPh(ph))return bad('a3','Enter a valid mobile number.');if(em&&!/^\S+@\S+\.\S+$/.test(em))return bad('a3e','Enter a valid email address.');
     const free=g('afree').checked;
     if(!free&&v('a7')&&!safeUrl(v('a7')))return bad('a7','The receipt link must start with http:// or https://');
     const b=g('as');b.disabled=true;b.innerHTML='<span class="sp"></span> Recording…';
-    try{const j=await api('POST','/submissions',{full_name:v('a1'),contact_method:v('a2'),contact:v('a3'),package:v('a4'),created_at:v('a5')||undefined,payment_reference:free?'':v('a6'),payment_receipt:free?'':v('a7'),free,free_reason:free?v('afr'):undefined,notes:('Recorded manually ('+v('a9')+').'+(v('a8')?'\n'+v('a8'):''))});
+    try{const j=await api('POST','/submissions',{full_name:v('a1'),contact_method:ph?'WhatsApp':'Email',contact:ph||em,email:em,phone:ph,package:v('a4'),created_at:v('a5')||undefined,payment_reference:free?'':v('a6'),payment_receipt:free?'':v('a7'),free,free_reason:free?v('afr'):undefined,notes:('Recorded manually ('+v('a9')+').'+(v('a8')?'\n'+v('a8'):''))});
       st.subs.unshift(j.submission);st.subs.sort(SORTS.new[1]);done();renderNav();renderBody();toast('Order recorded');openDrawer(j.submission.id)}
     catch(err){if(err.handled)return;b.disabled=false;b.textContent='Record order';$('#ae',o).textContent=err.message}};
   document.body.appendChild(o);$('#a1',o).focus();
@@ -1106,12 +1106,9 @@ async function patchById(id,fields,okMsg){
   finally{renderNav()}
 }
 async function act(fields,okMsg){if(st.busy)return;st.busy=true;drawer();const ok=await patchById(st.detail.id,fields,okMsg);st.busy=false;drawer();renderBody();return ok}
-function contactLink(s){
-  const c=esc(s.contact),digits=String(s.contact).replace(/[^\d]/g,'');
-  if(s.contact_method==='Email')return `<a href="mailto:${c}">${c}</a>`;
-  if(s.contact_method==='WhatsApp'&&digits.length>=7)return `<a href="https://wa.me/${digits}" target="_blank" rel="noopener">${c}</a>`;
-  return digits.length>=7?`<a href="tel:${c}">${c}</a>`:c;
-}
+const phoneOf=s=>s.phone!==undefined?s.phone:s.contact_method!=='Email'?normPh(s.contact):'';   // older orders have no separate phone
+const emailOf=s=>s.email!==undefined?s.email:s.contact_method==='Email'&&/@/.test(s.contact)?s.contact:'';
+const contactText=s=>[phoneOf(s)?showPh(phoneOf(s)):'',emailOf(s)].filter(Boolean).join(' · ')||s.contact;
 function drawer(){
   let dw=$('#dw');
   if(st.openId&&!dw){st.opener=document.activeElement;const ov=document.createElement('div');ov.className='ov';ov.id='dov';ov.onclick=closeDrawer;document.body.appendChild(ov);
@@ -1126,7 +1123,7 @@ function drawer(){
   const ans=s.answers||[];
   dw.innerHTML=`<div class="dh"><div style="min-width:0"><h2 dir="auto">${esc(s.full_name)}</h2><div class="meta">${esc(s.id)} · received ${fmtD(s.created_at)}${s.source==='manual'?' · added manually':''}</div></div><button class="ib" id="dx" aria-label="Close">${ic('x')}</button></div>
   <div class="db" ${st.busy?'aria-busy="true"':''}>
-   <section class="sec"><h3>Client</h3><dl class="kv2"><dt>${esc(s.contact_method)}</dt><dd dir="ltr">${contactLink(s)}</dd><dt>Language</dt><dd>${s.language==='ar'?'Arabic':'English'}</dd><dt>Consent</dt><dd>${s.consent_at?`Given ${fmtD(s.consent_at)} (${s.consent_language==='ar'?'Arabic':'English'} text)`:'<span class="hint">Not recorded</span>'}</dd></dl></section>
+   <section class="sec"><h3>Client</h3>${st.edc===s.id?`<div class="fgrid" style="margin-top:0"><div class="fld"><label for="ecp">Mobile (WhatsApp)</label>${phoneField('ecp',phoneOf(s)?'+'+phoneOf(s):'')}</div><div class="fld"><label for="ece">Email</label><input id="ece" type="email" dir="ltr" value="${esc(emailOf(s))}" placeholder="name@example.com"></div></div><div class="row" style="margin:10px 0 14px"><button class="btn sm" id="ecs" ${B}>Save contact</button><button class="btn sm o" data-do="ecno">Cancel</button></div>`:''}<dl class="kv2"><dt>Mobile</dt><dd dir="ltr">${phoneOf(s)?`<a href="${esc(waLink(phoneOf(s),''))}" target="_blank" rel="noopener">${esc(showPh(phoneOf(s)))}</a>`:'<span class="hint">Not given</span>'}${st.edc===s.id?'':` <button type="button" class="cpb" data-do="ecopen">${phoneOf(s)||emailOf(s)?'Edit':'Add'}</button>`}</dd><dt>Email</dt><dd dir="ltr">${emailOf(s)?`<a href="mailto:${esc(emailOf(s))}">${esc(emailOf(s))}</a>`:'<span class="hint">Not given</span>'}</dd><dt>Language</dt><dd>${s.language==='ar'?'Arabic':'English'}</dd><dt>Consent</dt><dd>${s.consent_at?`Given ${fmtD(s.consent_at)} (${s.consent_language==='ar'?'Arabic':'English'} text)`:'<span class="hint">Not recorded</span>'}</dd></dl></section>
    ${composer(s)}
    ${s.is_free?freeSec(s):`<section class="sec"><h3>Payment ${payBadge(s)}</h3>
     ${(s.pay_flags||[]).length?`<div class="pfl" role="alert">${s.pay_flags.map(f=>`<div class="pf"><span>⚠ ${esc(f.text)}</span>${f.other?`<button type="button" class="btn sm o" data-do="gother" data-v="${esc(f.other)}">Open that order</button>`:''}${f.code==='no_receipt'?`<button type="button" class="btn sm o" data-do="askrc">Ask for the receipt</button>`:''}</div>`).join('')}</div>`:''}
@@ -1175,13 +1172,15 @@ function drawer(){
   $('.db',dw).scrollTop=keepScroll;if(focusId&&g(focusId)&&!g(focusId).disabled)g(focusId).focus({preventScroll:true});else if(!focusId&&!st.focused){g('dx').focus();st.focused=true}
   $$('img[data-hide]',dw).forEach(i=>i.onerror=()=>i.remove());
   g('dx').onclick=closeDrawer;
+  if(g('ecs'))g('ecs').onclick=async()=>{const ph=g('ecp').value.trim(),em=g('ece').value.trim();if(ph&&!normPh(ph)){toast('That mobile number does not look right.',true);return}if(em&&!/^\S+@\S+\.\S+$/.test(em)){toast('That email address does not look right.',true);return}
+    st.edc=null;if(st.mc&&st.mc.id===s.id)st.mc.phone=ph?showPh(normPh(ph)):'';await act({phone:ph,email:em},'Contact saved')};
   if(g('pv'))g('pv').onclick=()=>act({payment_status:'verified'},'Payment verified');
   if(g('pr'))g('pr').onclick=()=>{st.rej=s.id;drawer();const r=$('#rjr',dw);if(r)r.focus({preventScroll:true})};
   if(g('mfgo'))g('mfgo').onclick=async()=>{const why=(g('mfr').value||'').trim();st.mkf=null;await act({mark_free:true,free_reason:why},'Marked as a free order')};
   if(g('rjgo'))g('rjgo').onclick=async()=>{const why=(g('rjr').value||'').trim();st.rej=null;const ok=await act({payment_status:'rejected',reject_reason:why},'Payment rejected');if(ok!==false&&st.detail&&st.detail.id===s.id){const d2=st.detail,m=mstate(d2);m.tpl='payment_issue';m.text=tplFill('payment_issue',m.lang,d2);drawer();setTimeout(()=>{const c=$('#msc');if(c)c.scrollIntoView({block:'center'})},60)}};
   if(g('pp'))g('pp').onclick=()=>act({payment_status:'pending'},'Payment set back to pending');
   if(g('rn'))g('rn').onclick=async()=>{const to=NEXT[s.report_status]?.[1];if(!to)return;
-    if(to==='delivered'&&!await confirmBox({title:'Mark as delivered?',body:`Only do this once the report has been sent to ${s.full_name} (${s.contact_method}: ${s.contact}).`,ok:'Yes, it was sent'}))return;
+    if(to==='delivered'&&!await confirmBox({title:'Mark as delivered?',body:`Only do this once the report has been sent to ${s.full_name} (${contactText(s)}).`,ok:'Yes, it was sent'}))return;
     act({report_status:to,delivery_note:g('dn').value},to==='delivered'?'Marked as delivered':to==='ready'?'Marked ready to send':'Report preparation started')};
   if(g('rb'))g('rb').onclick=async()=>{const to=FLOW[idx-1];
     if(s.report_status==='delivered'&&!await confirmBox({title:'Undo delivery?',body:'This removes the delivered status so you can correct it. The client is not notified.',ok:'Undo delivery'}))return;
@@ -1221,7 +1220,7 @@ function summaryView(s){
   const ans=s.answers||[],voice=ans.filter(a=>a.a.startsWith(VOICEP)).length,skip=ans.filter(a=>a.a===SKIPPED).length,typed=ans.length-voice-skip;
   o.innerHTML=`<div class="smb" role="dialog" aria-modal="true" aria-label="Answer summary"><div class="smt"><div class="row"><a class="btn sm" href="${studioUrl(s)}" target="_blank" rel="noopener">${s.report_link?'Edit feedback report':'Write feedback report'}</a><button class="btn sm o" id="smp">Print or save as PDF</button><button class="btn sm o" id="smc">Close</button></div></div>
    <header><div class="brand" style="padding:0">Basirah <small style="display:inline;font-size:14px">ANSWER SUMMARY</small></div><h1 dir="auto">${esc(s.full_name)}</h1>
-   <p class="hint">${esc(s.package_name||PK[s.package].name)} · ${esc(s.id)} · received ${fmtD(s.created_at)}<br>${s.promo_code?`Promo code <b>${esc(s.promo_code)}</b>: SAR ${esc(s.discount_sar)} off (normal price ${money(s.list_price)})<br>`:''}${s.promo_invalid?`<b style="color:var(--red,#b3261e)">The client entered code ${esc(s.promo_invalid)}, but it was no longer valid when the order arrived. They may have paid the discounted amount. Check the receipt.</b><br>`:''}${esc(s.contact_method)}: <span dir="ltr">${esc(s.contact)}</span>${s.consent_at?'<br>Consent given '+fmtD(s.consent_at):''}</p>
+   <p class="hint">${esc(s.package_name||PK[s.package].name)} · ${esc(s.id)} · received ${fmtD(s.created_at)}<br>${s.promo_code?`Promo code <b>${esc(s.promo_code)}</b>: SAR ${esc(s.discount_sar)} off (normal price ${money(s.list_price)})<br>`:''}${s.promo_invalid?`<b style="color:var(--red,#b3261e)">The client entered code ${esc(s.promo_invalid)}, but it was no longer valid when the order arrived. They may have paid the discounted amount. Check the receipt.</b><br>`:''}<span dir="ltr">${esc(contactText(s))}</span>${s.consent_at?'<br>Consent given '+fmtD(s.consent_at):''}</p>
    <div class="rvs2"><span><b>${ans.length}</b> questions</span><span><b>${typed}</b> typed</span><span><b>${voice}</b> voice</span><span><b>${skip}</b> skipped</span></div></header>
    ${ans.map(a=>{const v=voiceUrl(a);return `<section class="smq"><div class="smn">${a.n}</div><div><h3>${esc(a.q)}</h3>${v?`<p class="hint">Voice answer · <a href="${esc(v)}" target="_blank" rel="noopener">open recording</a></p><audio controls preload="none" src="${esc(v)}"></audio>`:a.a===SKIPPED?'<p class="hint">Skipped by the client</p>':`<p dir="auto">${esc(a.a)||'—'}</p>`}</div></section>`}).join('')}</div>`;
   const done=()=>{o.remove();document.removeEventListener('keydown',kd,true);if(prev&&prev.isConnected)prev.focus()};
@@ -1303,7 +1302,7 @@ function phoneField(id,full,attrs){
 }
 function phSync(natEl){
   const id=natEl.dataset.natfor,hid=document.getElementById(id);if(!hid)return;const wrap=natEl.closest('.phr'),sel=wrap.querySelector('select.ccs');
-  let v=natEl.value;
+  let v=natEl.value.replace(/[\u0660-\u0669]/g,c=>c.charCodeAt(0)-0x660).replace(/[\u06F0-\u06F9]/g,c=>c.charCodeAt(0)-0x6F0);   // Arabic digits typed on an Arabic keyboard
   if(/^\s*(\+|00)/.test(v)){const sp=ccSplit(v);sel.value=sp.cc;const c=CCS.find(x=>x[0]===sp.cc);const bt=wrap.querySelector('.ccb');bt.innerHTML=`<b>+${c[1]}</b><span class="cn">${ccEsc(ccNm(c))}</span><i aria-hidden="true"></i>`;v=String(sp.nat||'');natEl.value=v}
   const d=v.replace(/\D/g,'').replace(/^0+/,''),c=CCS.find(x=>x[0]===sel.value)||CCS[0];
   hid.value=d?'+'+c[1]+' '+d:'';hid.dispatchEvent(new Event('input',{bubbles:true}));
@@ -1311,7 +1310,7 @@ function phSync(natEl){
 document.addEventListener('input',e=>{const n=e.target;if(n.classList&&n.classList.contains('nat')&&n.dataset.natfor)phSync(n)});
 document.addEventListener('change',e=>{const sel=e.target;if(!(sel.classList&&sel.classList.contains('ccs')&&sel.dataset.ccfor))return;const nat=sel.closest('.phr').querySelector('.nat');if(nat)phSync(nat)});
 
-const normPh=v=>{const raw=String(v||'').trim();let d=raw.replace(/\D/g,'');if(raw.startsWith('00'))d=d.slice(2);else if(/^05\d{8}$/.test(d))d='966'+d.slice(1);else if(/^5\d{8}$/.test(d))d='966'+d;return d.length>=8&&d.length<=15?d:''};
+const normPh=v=>{const raw=String(v||'').trim().replace(/[\u0660-\u0669]/g,c=>c.charCodeAt(0)-0x660).replace(/[\u06F0-\u06F9]/g,c=>c.charCodeAt(0)-0x6F0);let d=raw.replace(/\D/g,'');if(/^(00)?9660\d{9}$/.test(d))d=d.replace(/^(00)?9660/,'$1966');if(raw.startsWith('00'))d=d.slice(2);else if(/^05\d{8}$/.test(d))d='966'+d.slice(1);else if(/^5\d{8}$/.test(d))d='966'+d;return d.length>=8&&d.length<=15?d:''};
 const showPh=d=>{if(!d)return '';if(/^966\d{9}$/.test(d))return '+'+d.replace(/^(966)(\d{2})(\d{3})(\d{4})$/,'$1 $2 $3 $4');const sp=ccSplit('+'+d);return '+'+sp.dial+' '+sp.nat};
 const SIGEN='\n\n— {business} 🌿\nSee yourself clearly.',SIGAR='\n\n— {business} 🌿\nبصيرة… لترى نفسك بوضوح.';
 const DEF_TPL={
@@ -1361,12 +1360,12 @@ const tplBlocked=(key,s)=>key==='report'&&!s.pdf_link?'Create the private link f
 
 /* ---- message composer in the client drawer ---- */
 function mstate(s){
-  if(!st.mc||st.mc.id!==s.id)st.mc={id:s.id,tpl:'',lang:s.language==='ar'?'ar':'en',text:'',phone:s.contact_method==='Email'?'':showPh(normPh(s.contact))};
+  if(!st.mc||st.mc.id!==s.id)st.mc={id:s.id,tpl:'',lang:s.language==='ar'?'ar':'en',text:'',phone:phoneOf(s)?showPh(phoneOf(s)):''};
   return st.mc;
 }
 function composer(s){
   const m=mstate(s),keys=['received',...(s.is_free?[]:['payment_issue']),'delay','report','report_file','review',...(s.consult_status?['consult','consult_confirm']:[])];
-  const blocked=m.tpl?tplBlocked(m.tpl,s):'',isEmail=s.contact_method==='Email'&&/@/.test(s.contact),B=st.busy?'disabled':'';
+  const blocked=m.tpl?tplBlocked(m.tpl,s):'',isEmail=!!emailOf(s),B=st.busy?'disabled':'';
   const hasPh=!!normPh(m.phone);
   return `<section class="sec" id="msc"><h3>Message the client</h3>${s.delivered_at&&!s.review_at&&!s.review_requested_at?`<div class="note" style="margin:0 0 10px">✨ The report has been delivered. This is the right moment to ask for a review. <button type="button" class="chip" style="padding:2px 12px" data-do="tpl" data-v="review">Ask for a review</button></div>`:''}${s.review_at?`<p class="hint" style="margin-bottom:8px">⭐ Review received ${fmtD(s.review_at)}. <button type="button" class="chip" style="padding:2px 12px" data-go-reviews>See it</button></p>`:s.review_requested_at?`<p class="hint" style="margin-bottom:8px">Review link created ${fmtD(s.review_requested_at)}. No review yet.</p>`:''}
    <div class="chips" role="group" aria-label="Message type">${keys.map(k=>`<button type="button" class="chip" data-do="tpl" data-v="${k}" aria-pressed="${m.tpl===k}">${k==='received'&&s.is_free?'Free order received':TPL_NAMES[k]}</button>`).join('')}<button type="button" class="chip" data-do="tpl" data-v="custom" aria-pressed="${m.tpl==='custom'}">Write my own</button></div>
@@ -1375,7 +1374,7 @@ function composer(s){
    <textarea id="mt" dir="auto" aria-label="Message" placeholder="Choose a message type above, or write your own here.">${esc(m.text)}</textarea>
    ${m.tpl==='report_file'&&!blocked?`<div class="note" style="background:var(--sage);color:var(--txt)" role="status"><b>To attach the PDF:</b> 1. <button type="button" class="chip" style="padding:2px 12px" data-do="dlpdf">Download the PDF</button> 2. Press <b>Open WhatsApp</b> 3. In the chat, tap the paperclip and choose the file.</div>`:''}
    ${blocked?`<div class="note" role="status">${esc(blocked)}${m.tpl==='report'?` <a href="${studioUrl(s)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Open the studio</a>`:''}</div>`:''}
-   <div class="fld" style="margin-top:10px"><label for="mph">WhatsApp number</label>${phoneField('mph',m.phone)}<span class="ph2" id="mphn">${s.contact_method==='Email'&&!m.phone?'This client chose email. Add a number only if they gave you one.':hasPh?'Will open WhatsApp chat with '+showPh(normPh(m.phone)):m.phone?'This number does not look right.':''}</span></div>
+   <div class="fld" style="margin-top:10px"><label for="mph">WhatsApp number</label>${phoneField('mph',m.phone)}<span class="ph2" id="mphn">${!phoneOf(s)&&!m.phone?'No mobile number saved for this client. Type one here, or press Add under Client to save it.':hasPh?'Will open WhatsApp chat with '+showPh(normPh(m.phone)):m.phone?'This number does not look right.':''}</span></div>
    <div class="row" style="margin-top:10px"><button class="btn" data-do="wa" ${B} ${!m.text.trim()||!hasPh||blocked?'disabled':''}>Open WhatsApp</button>${isEmail?`<button class="btn o" data-do="mail" ${B} ${!m.text.trim()||blocked?'disabled':''}>Email</button>`:''}<button class="btn o" data-do="copy" ${!m.text.trim()?'disabled':''}>Copy message</button></div>
    <p class="hint" style="margin-top:8px">WhatsApp opens with the message ready. Check it, then press send there.</p></section>`;
 }
@@ -1396,9 +1395,11 @@ async function drawerAction(e){
   else if(a==='rjno'){st.rej=null;drawer()}
   else if(a==='gother'){openDrawer(b.dataset.v)}
   else if(a==='askrc'){m.tpl='payment_issue';m.text=tplFill('payment_issue',m.lang,s);drawer();setTimeout(()=>{const c=$('#msc');if(c)c.scrollIntoView({block:'center'})},60)}
+  else if(a==='ecopen'){st.edc=s.id;drawer();$('#dw .nat')?.focus()}
+  else if(a==='ecno'){st.edc=null;drawer()}
   else if(a==='lang'){m.lang=b.dataset.v;if(m.tpl&&m.tpl!=='custom')m.text=tplFill(m.tpl,m.lang,s);drawer()}
   else if(a==='wa'){const ph=normPh(m.phone);if(!ph||!m.text.trim())return;window.open(waLink(ph,m.text),'_blank','noopener');logContact(s,'whatsapp')}
-  else if(a==='mail'){window.open('mailto:'+encodeURIComponent(s.contact).replace('%40','@')+'?subject='+encodeURIComponent(((st.cfg&&st.cfg.business_name)||'Basirah')+(m.lang==='ar'?' – تقييمك':' – your assessment'))+'&body='+encodeURIComponent(m.text),'_self');logContact(s,'email')}
+  else if(a==='mail'){window.open('mailto:'+encodeURIComponent(emailOf(s)).replace('%40','@')+'?subject='+encodeURIComponent(((st.cfg&&st.cfg.business_name)||'Basirah')+(m.lang==='ar'?' – تقييمك':' – your assessment'))+'&body='+encodeURIComponent(m.text),'_self');logContact(s,'email')}
   else if(a==='copy'){try{await navigator.clipboard.writeText(m.text);toast('Message copied');logContact(s,'copy')}catch{toast('Copy isn’t available in this browser',true)}}
   else if(a==='copylink'){try{await navigator.clipboard.writeText(location.origin+s.pdf_link.path);toast('Link copied')}catch{toast('Copy isn’t available in this browser',true)}}
   else if(a==='sendfile'){m.tpl='report_file';m.text=tplFill('report_file',m.lang,s);drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'})}

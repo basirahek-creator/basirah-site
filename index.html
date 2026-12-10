@@ -789,7 +789,7 @@ rStart:"Start recording",rAgain:"Record again",rStop:"Stop recording",rHint:"Tap
 prev:"Previous",next:"Next question",cont:"Continue",
 eMic:"Microphone is not available here. Please allow access or type your answer instead.",eAns:"Please answer this question by typing or recording.",
 cH:"Where would you like us to contact you?",cS:"We’ll send your results here.",cEm:"Email",cWa:"WhatsApp",cMo:"Mobile",
-fnL:"Full name",fnPh:"Enter your full name",eFn:"Please enter your full name.",cpEm:"Email address",cpWa:"WhatsApp number",cpMo:"Mobile number",eC:"Please enter your contact details.",eE:"Please enter a valid email address.",
+fnL:"Full name",cpMob:"Mobile number (WhatsApp)",emL:"Email (optional)",emH:"We send your report on WhatsApp. Add your email if you would also like a copy there.",fnPh:"Enter your full name",eFn:"Please enter your full name.",cpEm:"Email address",cpWa:"WhatsApp number",cpMo:"Mobile number",eC:"Please enter your contact details.",eE:"Please enter a valid email address.",
 pkgH:"Choose your package",toPay:"Continue to payment",payH:"Pay by QR code",payS:"Scan the QR code with your banking app and pay {p}. Your assessment is only accepted after payment is secured.",payRc:"Upload your payment receipt (screenshot or PDF)",rcOk:"Receipt attached: {f}",eRc:"Please upload your payment receipt to submit your assessment.",eFile:"Please upload an image or PDF smaller than 4 MB.",upl:"Uploading your answers…",payRef:"Payment reference or transaction number",payRefPh:"Enter the reference from your payment confirmation",ePay:"Please enter your payment reference to continue.",sending:"Sending…",eSend:"We couldn’t send your submission. Check your connection and try again.",demo:"Preview mode: submissions are not being emailed yet.",qrPh:"Your payment QR code will appear here.",paid:"Submit my assessment",
 doneH:"Thank you",doneP:"Your answers and payment receipt have been received. Once your payment is verified, we’ll send your report to your {cm} ({cv}). Delivery: {del}.",
 n1:"Full Personality Profile",n2:"Full Analysis + 1-to-1 Consultation",
@@ -836,7 +836,7 @@ rStart:"ابدأ التسجيل",rAgain:"سجّل مجددًا",rStop:"إيقا�
 prev:"السابق",next:"السؤال التالي",cont:"متابعة",
 eMic:"الميكروفون غير متاح هنا. اسمح بالوصول أو اكتب إجابتك.",eAns:"يرجى الإجابة عن هذا السؤال بالكتابة أو بالتسجيل.",
 cH:"أين تود أن نتواصل معك؟",cS:"سنرسل نتائجك هنا.",cEm:"البريد الإلكتروني",cWa:"واتساب",cMo:"الجوال",
-fnL:"الاسم الكامل",fnPh:"اكتب اسمك الكامل",eFn:"يرجى إدخال اسمك الكامل.",cpEm:"البريد الإلكتروني",cpWa:"رقم واتساب",cpMo:"رقم الجوال",eC:"يرجى إدخال بيانات التواصل.",eE:"يرجى إدخال بريد إلكتروني صحيح.",
+fnL:"الاسم الكامل",cpMob:"رقم الجوال (واتساب)",emL:"البريد الإلكتروني (اختياري)",emH:"نرسل تقريرك عبر واتساب. أضف بريدك الإلكتروني إن رغبت في نسخة عليه أيضاً.",fnPh:"اكتب اسمك الكامل",eFn:"يرجى إدخال اسمك الكامل.",cpEm:"البريد الإلكتروني",cpWa:"رقم واتساب",cpMo:"رقم الجوال",eC:"يرجى إدخال بيانات التواصل.",eE:"يرجى إدخال بريد إلكتروني صحيح.",
 pkgH:"اختر باقتك",toPay:"متابعة إلى الدفع",payH:"ادفع عبر رمز QR",payS:"امسح رمز QR بتطبيق البنك وادفع {p}. لا يُقبل تقييمك إلا بعد تأكيد الدفع.",payRc:"ارفع إيصال الدفع (صورة أو PDF)",rcOk:"تم إرفاق الإيصال: {f}",eRc:"يرجى رفع إيصال الدفع لإرسال تقييمك.",eFile:"يرجى رفع صورة أو ملف PDF أصغر من 4 ميجابايت.",upl:"جارٍ رفع إجاباتك…",payRef:"مرجع الدفع أو رقم العملية",payRefPh:"أدخل المرجع من إشعار الدفع",ePay:"يرجى إدخال مرجع الدفع للمتابعة.",sending:"جارٍ الإرسال…",eSend:"تعذّر إرسال تقييمك. تحقق من الاتصال وحاول مرة أخرى.",demo:"وضع المعاينة: لا يتم إرسال التقييمات بالبريد بعد.",qrPh:"سيظهر رمز الدفع هنا.",paid:"إرسال تقييمي",
 doneH:"شكرًا لك",doneP:"استلمنا إجاباتك وإيصال الدفع. بعد التحقق من الدفع، سنرسل تقريرك إلى {cm} ({cv}). موعد التسليم: {del}.",
 n1:"الملف الشخصي الكامل",n2:"التحليل الكامل + استشارة فردية",
@@ -1279,7 +1279,7 @@ const blankAns=()=>QS.map(q=>({text:"",audio:null,mode:"type",skip:false,req:q[3
 const isAns=a=>!!(a.text.trim()||a.audio||(a.skip&&!a.req));
 const bold=t=>esc(t).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
 const SKIPTXT="SKIPPED BY CLIENT";
-const S={pm:"",step:"consent",consent:false,consentAt:"",consentLang:"",both:false,fromReview:false,i:0,ans:blankAns(),cm:"email",cv:"",fn:"",pk:"profile",ref:"",rc:null,rcName:"",rcThumb:"",sid:newSid(),busy:false,draft:null,pick:"",promo:null,promoErr:"",codeIn:"",promoOpen:false,promoBusy:false,promoTried:false};
+const S={pm:"",step:"consent",consent:false,consentAt:"",consentLang:"",both:false,fromReview:false,i:0,ans:blankAns(),cm:"whatsapp",cv:"",em:"",fn:"",pk:"profile",ref:"",rc:null,rcName:"",rcThumb:"",sid:newSid(),busy:false,draft:null,pick:"",promo:null,promoErr:"",codeIn:"",promoOpen:false,promoBusy:false,promoTried:false};
 try{const u=(new URLSearchParams(location.search).get("code")||"").toUpperCase().replace(/[^A-Z0-9_-]/g,"").slice(0,24);if(u){S.codeIn=u;S.promoOpen=true}}catch(e){}
 let rec=null,chunks=[],recTimer=null,saveOK=true,lastKey="",focusNext=null,opener=null,saveT=null,flashT=null;
 const upc=new Map();   // uploads that already succeeded, so a retry never uploads the same file twice
@@ -1318,7 +1318,7 @@ const revoke=u=>{if(u)try{URL.revokeObjectURL(u)}catch(e){}};
 /* ----- draft saving: answers survive a reload, a closed tab or a failed send ----- */
 function saveDraft(){
   if(S.step==='done'||S.step==='resume'||S.step==='consent'||S.step==='declined')return;
-  try{localStorage.setItem(DKEY,JSON.stringify({v:1,ts:Date.now(),cs:S.consent,cat:S.consentAt,cl:S.consentLang,step:S.step,i:S.i,cm:S.cm,cv:S.cv,fn:S.fn,pk:S.pk,ref:S.ref,sid:S.sid,qi:(QS[S.i]||[])[2],ans:S.ans.map((a,k)=>({q:QS[k][2],t:a.text,m:a.mode,v:a.audio?1:0,s:a.skip?1:0}))}));saveOK=true}
+  try{localStorage.setItem(DKEY,JSON.stringify({v:1,ts:Date.now(),cs:S.consent,cat:S.consentAt,cl:S.consentLang,step:S.step,i:S.i,cm:S.cm,cv:S.cv,em:S.em,fn:S.fn,pk:S.pk,ref:S.ref,sid:S.sid,qi:(QS[S.i]||[])[2],ans:S.ans.map((a,k)=>({q:QS[k][2],t:a.text,m:a.mode,v:a.audio?1:0,s:a.skip?1:0}))}));saveOK=true}
   catch(e){saveOK=false}
 }
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(()=>{saveDraft();const s=document.getElementById('sv');if(s&&saveOK){s.classList.add('on');clearTimeout(flashT);flashT=setTimeout(()=>s.classList.remove('on'),1800)}},500)}
@@ -1329,7 +1329,7 @@ const hasProgress=()=>S.step==='review'||S.step==='contact'||S.step==='pack'||S.
 function resetState(){
   if(pendingQs!==undefined){curQs=pendingQs;setQs(curQs);pendingQs=undefined}
   revoke(S.rcThumb);S.ans.forEach(a=>revoke(a.audio));
-  Object.assign(S,{freeDone:"",step:"consent",consent:false,consentAt:"",consentLang:"",fromReview:false,i:0,ans:blankAns(),cm:"email",cv:"",fn:"",ref:"",rc:null,rcName:"",rcThumb:"",sid:newSid(),busy:false,draft:null,promo:null,promoErr:"",promoTried:false});
+  Object.assign(S,{freeDone:"",step:"consent",consent:false,consentAt:"",consentLang:"",fromReview:false,i:0,ans:blankAns(),cm:"whatsapp",cv:"",em:"",fn:"",ref:"",rc:null,rcName:"",rcThumb:"",sid:newSid(),busy:false,draft:null,promo:null,promoErr:"",promoTried:false});
   upc.clear();
 }
 function restore(){
@@ -1338,7 +1338,9 @@ function restore(){
   d.ans.forEach((a,k)=>{const j=idx.get(a.q||padId(k));if(j===undefined)return;S.ans[j].text=String(a.t||'');S.ans[j].skip=!!a.s&&!S.ans[j].req});
   S.consent=!!d.cs;S.consentAt=String(d.cat||'');S.consentLang=String(d.cl||'');S.fromReview=false;
   S.step=['q','review','contact','pack','pay'].includes(d.step)?d.step:'q';S.i=idx.has(d.qi)?idx.get(d.qi):Math.max(0,Math.min(N-1,d.i|0));
-  S.cm=['email','whatsapp','mobile'].includes(d.cm)?d.cm:'email';S.cv=String(d.cv||'');S.fn=String(d.fn||'');S.ref=String(d.ref||'');
+  S.cm='whatsapp';S.cv=String(d.cv||'');S.em=String(d.em||'');
+  if(d.cm==='email'){S.em=S.em||S.cv;S.cv=''}          // a draft saved before phone became the main contact
+S.fn=String(d.fn||'');S.ref=String(d.ref||'');
   S.pk=S.pick||(PK.some(x=>x.id===d.pk)?d.pk:S.pk);if(d.sid)S.sid=d.sid;S.draft=null;
 }
 
@@ -1423,11 +1425,10 @@ function draw(){
     else h+=`<div class="rec" id="rc"><button class="btn" id="rb">${a.audio?t('rAgain'):t('rStart')}</button><p class="sub" id="rs" aria-live="polite" style="margin-top:10px">${a.audio?t('rSaved'):t('rHint')}</p>${a.audio?`<audio controls src="${a.audio}" style="margin-top:10px;width:100%"></audio>`:''}</div>`;
     h+=`${QS[S.i][3]?'':`${a.skip?`<p class="skn" id="skn">${t('skNote')}</p>`:''}<button type="button" class="lnk" id="sk">${t('skBtn')}</button>`}<div class="err" id="er" role="alert"></div><div class="nav"><button class="btn o" id="pv" ${S.i?'':'disabled'}>${t('prev')}</button><button class="btn" id="nx">${S.fromReview?t('toRev'):S.i===N-1?t('rvGo'):t('next')}</button></div>`;
   }else if(S.step==="contact"){
-    const o=[["email","cEm","email","cpEm","email"],["whatsapp","cWa","tel","cpWa","tel"],["mobile","cMo","tel","cpMo","tel"]],cur=o.find(x=>x[0]===S.cm);
-    h+=`<h2 class="q" id="qh">${t('cH')}</h2><p class="sub" style="margin-bottom:18px">${t('cS')}</p>`+
+    h+=`<h2 class="q" id="qh">${t('cH')}</h2><p class="sub" style="margin-bottom:18px">${t('emH')}</p>`+
     `<div class="fld"><label for="fn">${t('fnL')}</label><input id="fn" type="text" autocomplete="name" placeholder="${t('fnPh')}" value="${esc(S.fn)}"></div>`+
-    o.map(x=>`<label class="opt${S.cm===x[0]?' a':''}"><input type="radio" name="cm" value="${x[0]}" ${S.cm===x[0]?'checked':''}>${t(x[1])}</label>`).join("")+
-    `<div class="fld" style="margin-top:18px"><label for="cv">${t(cur[3])}</label>${S.cm==='email'?`<input id="cv" type="${cur[2]}" autocomplete="${cur[4]}" dir="ltr" style="text-align:start" placeholder="${t(cur[3])}" value="${esc(S.cv)}">`:phoneRow()}</div><div class="err" id="er" role="alert"></div><div class="nav"><button class="btn o" id="pv">${t('prev')}</button><button class="btn" id="nx">${t('cont')}</button></div>`;
+    `<div class="fld"><label for="cv">${t('cpMob')}</label>${phoneRow()}</div>`+
+    `<div class="fld"><label for="em">${t('emL')}</label><input id="em" type="email" autocomplete="email" inputmode="email" dir="ltr" style="text-align:start" placeholder="name@example.com" value="${esc(S.em)}"></div><div class="err" id="er" role="alert"></div><div class="nav"><button class="btn o" id="pv">${t('prev')}</button><button class="btn" id="nx">${t('cont')}</button></div>`;
   }else if(S.step==="pack"){
     if(S.codeIn&&!S.promo&&!S.promoTried){S.promoTried=true;Promise.resolve().then(()=>applyCode()).then(()=>{if(S.step==='pack'&&ov.classList.contains('on')){sync();draw()}})}
     h+=`<h2 class="q" id="qh">${t('pkgH')}</h2>`+PK.map(pkRow).join("")+promoBox()+
@@ -1481,8 +1482,8 @@ async function send(){
   const ans=QS.map((q,i)=>({n:i+1,question_ar:q[0],question_en:q[1],answer:S.ans[i].mode==='voice'&&S.ans[i].blob?'VOICE ANSWER - tap to listen: '+voice[i]:S.ans[i].skip&&!S.ans[i].text.trim()?SKIPTXT:S.ans[i].text}));
   // Formspree only lists top-level fields clearly, so every answer (including voice links) gets its own field
   const fields={};ans.forEach(a=>fields['Q'+String(a.n).padStart(2,'0')+' - '+a.question_en]=a.answer);
-  const message=(free?'New Basirah submission - FREE ORDER (code '+S.promo.code+'), no payment needed':'New Basirah submission - VERIFY PAYMENT BEFORE PREPARING THE REPORT')+'\nConfirmation code: '+S.sid+'\nConsent given: '+S.consentAt+' ('+(S.consentLang||lang)+')'+'\nFull name: '+S.fn+'\nPackage: '+t('n'+p.i)+' (SAR '+pkp(p)+')\nContact ('+cm+'): '+S.cv+'\nPaid with: '+(free?t('doneFree',{c:S.promo.code}):payMethodName())+'\nPayment reference: '+(free?'':S.ref)+'\nPayment receipt: '+receipt+'\nLanguage: '+lang+'\n\n'+ans.map(a=>a.n+'. '+a.question_en+'\n'+a.answer).join('\n\n');
-  const payload={...CONFIG.extra,subject:'New Basirah submission - '+S.fn+' - '+t('n'+p.i)+' (SAR '+pkp(p)+')',submission_id:S.sid,consent_given:true,consent_at:S.consentAt,consent_language:S.consentLang||lang,full_name:S.fn,package:p.id,price_sar:pkp(p),promo_code:S.promo&&S.promo.pk===p.id?S.promo.code:'',contact_method:cm,contact:S.cv,payment_reference:free?'':S.ref,payment_method:free?'Free (code '+S.promo.code+')':payMethodName(),payment_receipt:receipt,language:lang,voice_answers:voice.filter(Boolean).length,...fields,message};
+  const message=(free?'New Basirah submission - FREE ORDER (code '+S.promo.code+'), no payment needed':'New Basirah submission - VERIFY PAYMENT BEFORE PREPARING THE REPORT')+'\nConfirmation code: '+S.sid+'\nConsent given: '+S.consentAt+' ('+(S.consentLang||lang)+')'+'\nFull name: '+S.fn+'\nPackage: '+t('n'+p.i)+' (SAR '+pkp(p)+')\nContact ('+cm+'): '+S.cv+(S.em?'\nEmail: '+S.em:'')+'\nPaid with: '+(free?t('doneFree',{c:S.promo.code}):payMethodName())+'\nPayment reference: '+(free?'':S.ref)+'\nPayment receipt: '+receipt+'\nLanguage: '+lang+'\n\n'+ans.map(a=>a.n+'. '+a.question_en+'\n'+a.answer).join('\n\n');
+  const payload={...CONFIG.extra,subject:'New Basirah submission - '+S.fn+' - '+t('n'+p.i)+' (SAR '+pkp(p)+')',submission_id:S.sid,consent_given:true,consent_at:S.consentAt,consent_language:S.consentLang||lang,full_name:S.fn,package:p.id,price_sar:pkp(p),promo_code:S.promo&&S.promo.pk===p.id?S.promo.code:'',contact_method:cm,contact:S.cv,email:S.em||'',payment_reference:free?'':S.ref,payment_method:free?'Free (code '+S.promo.code+')':payMethodName(),payment_receipt:receipt,language:lang,voice_answers:voice.filter(Boolean).length,...fields,message};
   const r=await fetchT(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)},45000);
   if(!r.ok)throw new Error(r.status);
   // keep a copy for the admin dashboard; the email above stays the primary record, so a failure here is ignored
@@ -1512,7 +1513,7 @@ async function submit(){
 function sync(){
   const g=id=>document.getElementById(id);
   if(S.step==='q'&&g('ta'))S.ans[S.i].text=g('ta').value;
-  if(S.step==='contact'&&g('cv')){S.cv=cvVal();S.fn=g('fn').value}
+  if(S.step==='contact'&&g('cv')){S.cv=cvVal();S.fn=g('fn').value;if(g('em'))S.em=g('em').value}
   if(S.step==='pay'&&g('rf'))S.ref=g('rf').value;
 }
 function wire(){
@@ -1569,7 +1570,7 @@ function wire(){
 
   mw.oninput=e=>{
     const el=e.target;
-    if(el.id==='ta'){S.ans[S.i].text=el.value;if(S.ans[S.i].skip){S.ans[S.i].skip=false;const n=document.getElementById('skn');if(n)n.remove()}}else if(el.id==='fn')S.fn=el.value;else if(el.id==='cv')S.cv=cvVal();else if(el.id==='ccsel'){S.cc=el.value;S.cv=cvVal()}else if(el.id==='rf')S.ref=el.value;else return;
+    if(el.id==='ta'){S.ans[S.i].text=el.value;if(S.ans[S.i].skip){S.ans[S.i].skip=false;const n=document.getElementById('skn');if(n)n.remove()}}else if(el.id==='fn')S.fn=el.value;else if(el.id==='em')S.em=el.value;else if(el.id==='cv')S.cv=cvVal();else if(el.id==='ccsel'){S.cc=el.value;S.cv=cvVal()}else if(el.id==='rf')S.ref=el.value;else return;
     el.removeAttribute('aria-invalid');queueSave();
   };
   mw.onkeydown=e=>{
@@ -1606,8 +1607,8 @@ function wire(){
       S.fn=g('fn').value.trim();S.cv=cvVal().trim();
       if(!S.fn)return er(t('eFn'),'fn');
       if(!S.cv)return er(t('eC'),'cv');
-      if(S.cm==='email'){if(!/^\S+@\S+\.\S+$/.test(S.cv))return er(t('eE'),'cv')}
-      else{S.cv=ascii(S.cv);if(!validPhone(S.cv))return er(t('eP'),'cv')}
+      S.cv=ascii(S.cv);if(!validPhone(S.cv))return er(t('eP'),'cv');
+      S.em=(g('em').value||'').trim();if(S.em&&!/^\S+@\S+\.\S+$/.test(S.em))return er(t('eE'),'em');
       S.step='pack';
     }else if(S.step==='pack')S.step='pay';else if(S.step==='pay'){
       if(isFree())return submit();
