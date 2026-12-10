@@ -405,4 +405,23 @@ assert.equal((await getF(upUrl)).status, 404);
   assert.equal((await pa({ phone: '12' }))[0], 400);
   assert.equal((await pa({ email: 'bad' }))[0], 400);
 }
+
+// ---- report steps move by themselves: draft saved -> in progress, private link -> ready (only when paid) ----
+{
+  const bs = memoryStore();
+  await handleSubmit(new Request('http://x/api/submissions', { method: 'POST', body: JSON.stringify({ ...good, submission_id: 'BSR-AUTO01' }) }), bs);
+  const tk = (await (await handleAdmin(rq('POST', '/api/admin/login', { password: 'pw' }), bs, env)).json()).token;
+  const A = async (m, u, b, raw) => { const x = await handleAdmin(new Request('http://x' + u, { method: m, headers: { authorization: 'Bearer ' + tk }, body: raw || (b === undefined ? undefined : JSON.stringify(b)) }), bs, env); return [x.status, await x.json().catch(() => ({}))]; };
+  const doc = { docs: { en: 'Report', ar: 'تقرير' }, submissionId: 'BSR-AUTO01', title: 'R' };
+  await A('PUT', '/api/admin/docs/r-BSR-AUTO01', doc);
+  assert.equal((await bs.get('sub/BSR-AUTO01')).report_status, 'not_started');          // not paid yet: nothing moves
+  await A('PATCH', '/api/admin/submissions/BSR-AUTO01', { payment_status: 'verified' });
+  await A('PUT', '/api/admin/docs/r-BSR-AUTO01', doc);
+  let r = await bs.get('sub/BSR-AUTO01'); assert.equal(r.report_status, 'in_progress'); assert.match(r.history.at(-1).action, /draft saved/);
+  const [pc] = await A('PUT', '/api/admin/submissions/BSR-AUTO01/pdf', undefined, pdfBytes); assert.equal(pc, 200);
+  assert.equal((await bs.get('sub/BSR-AUTO01')).report_status, 'ready');
+  await A('PATCH', '/api/admin/submissions/BSR-AUTO01', { report_status: 'delivered' });
+  await A('PUT', '/api/admin/docs/r-BSR-AUTO01', doc); await A('PUT', '/api/admin/submissions/BSR-AUTO01/pdf', undefined, pdfBytes);
+  assert.equal((await bs.get('sub/BSR-AUTO01')).report_status, 'delivered');           // never moves backwards
+}
 console.log('all core tests passed');

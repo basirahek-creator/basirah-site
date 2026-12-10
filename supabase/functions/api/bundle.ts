@@ -548,6 +548,12 @@ async function handleAdminInner(req, store, env, base = "/api/admin") {
   return fail(405, "Method not allowed");
 }
 var MAX_DOC = 6e5;
+function bumpReport(rec, to, t, why) {
+  if (rec.payment_status !== "verified" || REPORT.indexOf(rec.report_status) >= REPORT.indexOf(to)) return false;
+  rec.report_status = to;
+  rec.history.push({ at: t, by: "system", action: why });
+  return true;
+}
 async function handleDocs(req, store, id) {
   const m = req.method;
   if (!id && m === "GET") {
@@ -591,6 +597,14 @@ async function handleDocs(req, store, id) {
       submissionId: sid
     };
     await store.set("doc/" + id, rec);
+    const sub = id.startsWith("r-") ? await load(store, id.slice(2)) : null;
+    if (sub) {
+      const t = now(), next = { ...sub, history: [...sub.history] };
+      if (bumpReport(next, "in_progress", t, "Report preparation started (draft saved in the studio)")) {
+        next.updated_at = t;
+        await store.set(keyOf(sub.id), next);
+      }
+    }
     return json({ doc: rec });
   }
   return fail(405, "Method not allowed");
@@ -949,6 +963,7 @@ async function handlePdf(req, store, rec) {
     await store.set("pdftok/" + token, { sid: id });
     await store.set("pdfmeta/" + id, meta);
     const next = { ...rec, history: [...rec.history, { at: t, by: "admin", action: old ? "Report PDF updated (same private link)" : "Report PDF published with a private link" }], updated_at: t };
+    bumpReport(next, "ready", t, "Report marked ready to send (private link created)");
     await store.set(keyOf(id), next);
     return json({ pdf_link: pdfLink(meta), submission: next });
   }
