@@ -35,7 +35,7 @@ if (args.includes('--seed') && !(await fileStore.list()).length) {
     const id = 'BSR-' + (1000 + i * 37).toString(36).toUpperCase().padStart(5, 'A');
     const created = new Date(nowMs - (i * 9 + 2) * H).toISOString();
     const body = { submission_id: id, full_name: names[i], package: pkg, contact_method: ['Email', 'WhatsApp', 'Mobile'][i % 3],
-      contact: i % 3 === 0 ? names[i].split(' ')[0].toLowerCase() + '@example.com' : '+9665' + (10000000 + i * 1111111), payment_reference: 'TX' + (480000 + i * 731),
+      contact: i % 3 === 0 ? names[i].split(' ')[0].toLowerCase() + '@example.com' : '+9665' + (10000000 + i * 1111111), phone: '+9665' + (10000000 + i * 1111111), payment_reference: 'TX' + (480000 + i * 731),
       payment_receipt: 'https://example.com/receipt-' + i + '.jpg', language: i % 4 === 3 ? 'ar' : 'en', consent_given: true, consent_at: new Date(nowMs - (i * 9 + 2.2) * H).toISOString(), consent_language: i % 4 === 3 ? 'ar' : 'en' };
     qs.forEach((q, k) => { body['Q' + String(k + 1).padStart(2, '0') + ' - ' + q] = k === 1 && i === 2 ? 'VOICE ANSWER - tap to listen: https://example.com/voice.webm' : (k === 2 && i % 2 ? 'SKIPPED BY CLIENT' : 'Sample answer ' + (k + 1) + ' from ' + names[i].split(' ')[0] + '.'); });
     await handleSubmit(new Request('http://x/api/submissions', { method: 'POST', body: JSON.stringify(body) }), fileStore);

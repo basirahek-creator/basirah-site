@@ -6,7 +6,7 @@ const store = memoryStore();
 const env = { ADMIN_PASSWORD: 'pw' };
 const rq = (method, url, body, token) => new Request('http://x' + url, { method, headers: { authorization: token ? 'Bearer ' + token : '' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const adm = async (method, url, body, token) => { const r = await handleAdmin(rq(method, url, body, token), store, env); return [r.status, await r.json()]; };
-const good = { submission_id: 'BSR-ABC123', full_name: 'Test User', package: 'consultation', price_sar: 1, contact_method: 'Email', contact: 'a@b.co', payment_reference: 'TX1', payment_receipt: 'https://r/1', language: 'ar',
+const good = { submission_id: 'BSR-ABC123', full_name: 'Test User', package: 'consultation', price_sar: 1, contact_method: 'Email', contact: 'a@b.co', phone: '+966500000001', payment_reference: 'TX1', payment_receipt: 'https://r/1', language: 'ar',
   'Q02 - Second?': 'two', 'Q01 - First?': 'one', 'Q03 - Third?': 'VOICE ANSWER - tap to listen: https://v/1', consent_given: true, consent_at: '2026-10-18T10:00:00Z', consent_language: 'ar' };
 
 // public submit
@@ -397,8 +397,12 @@ assert.equal((await getF(upUrl)).status, 404);
   let r1 = await cs.get('sub/BSR-PH0001'); assert.equal(r1.phone, '966551234567'); assert.equal(r1.email, 'sara@example.com');
   await mk({ submission_id: 'BSR-PH0002', contact_method: 'WhatsApp', contact: '+966551234567', email: 'not-an-email' });
   assert.equal((await cs.get('sub/BSR-PH0002')).email, '');
-  await mk({ submission_id: 'BSR-PH0003', contact_method: 'Email', contact: 'a@b.co' });            // the old way still works
-  r1 = await cs.get('sub/BSR-PH0003'); assert.equal(r1.email, 'a@b.co'); assert.equal(r1.phone, '');
+  // a mobile number is required, even when the client wants the report by email
+  const noPh = await mk({ submission_id: 'BSR-PH0003', contact_method: 'Email', contact: 'a@b.co', phone: '' });
+  assert.equal(noPh.status, 400); assert.match((await noPh.json()).error, /mobile number is required/); assert.equal(await cs.get('sub/BSR-PH0003'), null);
+  assert.equal((await mk({ submission_id: 'BSR-PH0005', contact_method: 'WhatsApp', contact: 'hello' })).status, 400);
+  assert.equal((await mk({ submission_id: 'BSR-PH0003', contact_method: 'Email', contact: 'a@b.co', phone: '+966 50 765 4321' })).status, 201);
+  r1 = await cs.get('sub/BSR-PH0003'); assert.equal(r1.contact_method, 'Email'); assert.equal(r1.email, 'a@b.co'); assert.equal(r1.phone, '966507654321');
   const tk = (await (await handleAdmin(rq('POST', '/api/admin/login', { password: 'pw' }), cs, env)).json()).token;
   const pa = async (b) => { const x = await handleAdmin(rq('PATCH', '/api/admin/submissions/BSR-PH0003', b, tk), cs, env); return [x.status, await x.json()]; };
   let [st1, j1] = await pa({ phone: '0551234567' }); assert.equal(st1, 200); assert.equal(j1.submission.phone, '966551234567');

@@ -271,7 +271,7 @@ textarea:focus-visible,input:focus-visible{outline:none;border-color:var(--teal)
 [aria-invalid=true]{border-color:var(--bad)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 22%,transparent)!important}
 textarea{min-height:190px}
 .fld{margin-bottom:18px}
-.fld>label{display:block;color:var(--sub);font-size:15px;font-weight:500;margin-bottom:6px}
+.fld>label,.fld>p.lbl{display:block;margin-top:0;color:var(--sub);font-size:15px;font-weight:500;margin-bottom:6px}
 .err{display:flex;gap:8px;align-items:flex-start;color:var(--bad);font-size:14.5px;line-height:1.5;margin-top:10px;min-height:0}
 .err:empty{height:0;margin:0;overflow:hidden}
 .err:not(:empty)::before{content:"!";flex:none;width:18px;height:18px;margin-top:2px;border-radius:50%;background:var(--bad);color:var(--card);font:700 12px/18px 'Tajawal',sans-serif;text-align:center}
@@ -789,7 +789,7 @@ rStart:"Start recording",rAgain:"Record again",rStop:"Stop recording",rHint:"Tap
 prev:"Previous",next:"Next question",cont:"Continue",
 eMic:"Microphone is not available here. Please allow access or type your answer instead.",eAns:"Please answer this question by typing or recording.",
 cH:"Where would you like us to contact you?",cS:"We’ll send your results here.",cEm:"Email",cWa:"WhatsApp",cMo:"Mobile",
-fnL:"Full name",cpMob:"Mobile number (WhatsApp)",emL:"Email (optional)",emH:"We send your report on WhatsApp. Add your email if you would also like a copy there.",fnPh:"Enter your full name",eFn:"Please enter your full name.",cpEm:"Email address",cpWa:"WhatsApp number",cpMo:"Mobile number",eC:"Please enter your contact details.",eE:"Please enter a valid email address.",
+fnL:"Full name",cpMob:"Mobile number (WhatsApp)",emL:"Email (optional)",emR:"Email",emH:"Your mobile number is needed in both cases, so we can reach you on WhatsApp.",viaL:"Send my report by",viaWa:"WhatsApp",viaEm:"Email",eEmReq:"Please enter your email address, so we can send your report there.",fnPh:"Enter your full name",eFn:"Please enter your full name.",cpEm:"Email address",cpWa:"WhatsApp number",cpMo:"Mobile number",eC:"Please enter your contact details.",eE:"Please enter a valid email address.",
 pkgH:"Choose your package",pkChg:"Change",refAdd:"+ Add a payment reference (optional)",toPay:"Continue to payment",payH:"Pay by QR code",payS:"Scan the QR code with your banking app and pay {p}. Your assessment is only accepted after payment is secured.",payRc:"Upload your payment receipt (screenshot or PDF)",rcOk:"Receipt attached: {f}",eRc:"Please upload your payment receipt to submit your assessment.",eFile:"Please upload an image or PDF smaller than 4 MB.",upl:"Uploading your answers…",payRef:"Payment reference or transaction number",payRefPh:"Enter the reference from your payment confirmation",ePay:"Please enter your payment reference to continue.",sending:"Sending…",eSend:"We couldn’t send your submission. Check your connection and try again.",demo:"Preview mode: submissions are not being emailed yet.",qrPh:"Your payment QR code will appear here.",paid:"Submit my assessment",
 doneH:"Thank you",doneP:"Your answers and payment receipt have been received. Once your payment is verified, we’ll send your report to your {cm} ({cv}). Delivery: {del}.",
 n1:"Full Personality Profile",n2:"Full Analysis + 1-to-1 Consultation",
@@ -836,7 +836,7 @@ rStart:"ابدأ التسجيل",rAgain:"سجّل مجددًا",rStop:"إيقا�
 prev:"السابق",next:"السؤال التالي",cont:"متابعة",
 eMic:"الميكروفون غير متاح هنا. اسمح بالوصول أو اكتب إجابتك.",eAns:"يرجى الإجابة عن هذا السؤال بالكتابة أو بالتسجيل.",
 cH:"أين تود أن نتواصل معك؟",cS:"سنرسل نتائجك هنا.",cEm:"البريد الإلكتروني",cWa:"واتساب",cMo:"الجوال",
-fnL:"الاسم الكامل",cpMob:"رقم الجوال (واتساب)",emL:"البريد الإلكتروني (اختياري)",emH:"نرسل تقريرك عبر واتساب. أضف بريدك الإلكتروني إن رغبت في نسخة عليه أيضاً.",fnPh:"اكتب اسمك الكامل",eFn:"يرجى إدخال اسمك الكامل.",cpEm:"البريد الإلكتروني",cpWa:"رقم واتساب",cpMo:"رقم الجوال",eC:"يرجى إدخال بيانات التواصل.",eE:"يرجى إدخال بريد إلكتروني صحيح.",
+fnL:"الاسم الكامل",cpMob:"رقم الجوال (واتساب)",emL:"البريد الإلكتروني (اختياري)",emR:"البريد الإلكتروني",emH:"نحتاج رقم جوالك في الحالتين، لنتواصل معك عبر واتساب.",viaL:"أرسلوا تقريري عبر",viaWa:"واتساب",viaEm:"البريد الإلكتروني",eEmReq:"يرجى إدخال بريدك الإلكتروني لنرسل تقريرك عليه.",fnPh:"اكتب اسمك الكامل",eFn:"يرجى إدخال اسمك الكامل.",cpEm:"البريد الإلكتروني",cpWa:"رقم واتساب",cpMo:"رقم الجوال",eC:"يرجى إدخال بيانات التواصل.",eE:"يرجى إدخال بريد إلكتروني صحيح.",
 pkgH:"اختر باقتك",pkChg:"تغيير",refAdd:"+ أضف رقم مرجع الدفع (اختياري)",toPay:"متابعة إلى الدفع",payH:"ادفع عبر رمز QR",payS:"امسح رمز QR بتطبيق البنك وادفع {p}. لا يُقبل تقييمك إلا بعد تأكيد الدفع.",payRc:"ارفع إيصال الدفع (صورة أو PDF)",rcOk:"تم إرفاق الإيصال: {f}",eRc:"يرجى رفع إيصال الدفع لإرسال تقييمك.",eFile:"يرجى رفع صورة أو ملف PDF أصغر من 4 ميجابايت.",upl:"جارٍ رفع إجاباتك…",payRef:"مرجع الدفع أو رقم العملية",payRefPh:"أدخل المرجع من إشعار الدفع",ePay:"يرجى إدخال مرجع الدفع للمتابعة.",sending:"جارٍ الإرسال…",eSend:"تعذّر إرسال تقييمك. تحقق من الاتصال وحاول مرة أخرى.",demo:"وضع المعاينة: لا يتم إرسال التقييمات بالبريد بعد.",qrPh:"سيظهر رمز الدفع هنا.",paid:"إرسال تقييمي",
 doneH:"شكرًا لك",doneP:"استلمنا إجاباتك وإيصال الدفع. بعد التحقق من الدفع، سنرسل تقريرك إلى {cm} ({cv}). موعد التسليم: {del}.",
 n1:"الملف الشخصي الكامل",n2:"التحليل الكامل + استشارة فردية",
@@ -1307,7 +1307,7 @@ const promoBox=()=>{
   S.promoOpen||S.codeIn?`<div class="pc"><label for="pci">${t('promoQ')}</label><div class="pcr"><input id="pci" type="text" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${t('promoPh')}" value="${esc(S.codeIn)}"><button type="button" class="btn o sm" id="pcg" ${S.promoBusy?'disabled':''}>${S.promoBusy?'<span class="sp"></span>':t('promoGo')}</button></div>${S.promoErr?`<div class="pce" role="alert">${t('promoE_'+S.promoErr)}</div>`:''}</div>`:`<button type="button" class="lnk" data-pcopen>${t('promoQ')}</button>`}</div>`};
 
 const ascii=v=>v.replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776);
-const isPh=()=>S.cm!=='email';
+const isPh=()=>true;   // the mobile box is always a phone now; S.cm only says how the report is sent
 const ccName=c=>lang==='ar'?c[3]:c[2];
 const cvVal=()=>{const i=document.getElementById('cv');if(!i)return S.cv;const v=i.value;if(!isPh()||!document.getElementById('ccsel'))return v;
   const nat=ascii(v).trim();if(nat[0]==='+'||nat.startsWith('00')){const sp=ccSplit(nat);return '+'+sp.dial+' '+sp.nat}
@@ -1339,8 +1339,8 @@ function restore(){
   d.ans.forEach((a,k)=>{const j=idx.get(a.q||padId(k));if(j===undefined)return;S.ans[j].text=String(a.t||'');S.ans[j].skip=!!a.s&&!S.ans[j].req});
   S.consent=!!d.cs;S.consentAt=String(d.cat||'');S.consentLang=String(d.cl||'');S.fromReview=false;
   S.step=['q','review','contact','pack','pay'].includes(d.step)?d.step:'q';S.i=idx.has(d.qi)?idx.get(d.qi):Math.max(0,Math.min(N-1,d.i|0));
-  S.cm='whatsapp';S.cv=String(d.cv||'');S.em=String(d.em||'');
-  if(d.cm==='email'){S.em=S.em||S.cv;S.cv=''}          // a draft saved before phone became the main contact
+  S.cm=d.cm==='email'?'email':'whatsapp';S.cv=String(d.cv||'');S.em=String(d.em||'');
+  if(S.cv.includes('@')){S.em=S.em||S.cv;S.cv=''}          // a draft saved before phone became the main contact
 S.fn=String(d.fn||'');S.ref=String(d.ref||'');
   S.pk=S.pick||(PK.some(x=>x.id===d.pk)?d.pk:S.pk);if(d.sid)S.sid=d.sid;S.draft=null;
 }
@@ -1433,7 +1433,8 @@ function draw(){
     h+=`<h2 class="q" id="qh">${t('cH')}</h2><p class="sub" style="margin-bottom:18px">${t('emH')}</p>`+
     `<div class="fld"><label for="fn">${t('fnL')}</label><input id="fn" type="text" autocomplete="name" placeholder="${t('fnPh')}" value="${esc(S.fn)}"></div>`+
     `<div class="fld"><label for="cv">${t('cpMob')}</label>${phoneRow()}</div>`+
-    `<div class="fld"><label for="em">${t('emL')}</label><input id="em" type="email" autocomplete="email" inputmode="email" dir="ltr" style="text-align:start" placeholder="name@example.com" value="${esc(S.em)}"></div><div class="err" id="er" role="alert"></div><div class="nav"><button class="btn o" id="pv">${t('prev')}</button><button class="btn" id="nx">${t('cont')}</button></div>`;
+    `<div class="fld"><p class="lbl" id="viaL">${t('viaL')}</p><div class="tabs" role="group" aria-labelledby="viaL"><button type="button" class="t${S.cm!=='email'?' a':''}" data-via="whatsapp" aria-pressed="${S.cm!=='email'}">${t('viaWa')}</button><button type="button" class="t${S.cm==='email'?' a':''}" data-via="email" aria-pressed="${S.cm==='email'}">${t('viaEm')}</button></div></div>`+
+    `<div class="fld"><label for="em">${t(S.cm==='email'?'emR':'emL')}</label><input id="em" type="email" autocomplete="email" inputmode="email" dir="ltr" style="text-align:start" placeholder="name@example.com" value="${esc(S.em)}"></div><div class="err" id="er" role="alert"></div><div class="nav"><button class="btn o" id="pv">${t('prev')}</button><button class="btn" id="nx">${t('cont')}</button></div>`;
   }else if(S.step==="pack"){
     autoCode();
     h+=`<h2 class="q" id="qh">${t('pkgH')}</h2>`+PK.map(pkRow).join("")+promoBox()+
@@ -1451,7 +1452,7 @@ function draw(){
     `<div class="err" id="er" role="alert"></div><div class="nav"><button class="btn o" id="pv">${t('prev')}</button><button class="btn" id="nx" ${S.busy?'disabled':''}>${S.busy?'<span class="sp"></span>'+t(S.ans.some(x=>x.mode==='voice'&&x.blob)?'upl':'sending'):t('paid')}</button></div>`;
   }else{
     const p=PK.find(x=>x.id===S.pk),cmL=t({email:'cEm',whatsapp:'cWa',mobile:'cMo'}[S.cm]);
-    h+=`<div class="okc" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path class="ck" pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 class="q" id="qh" style="text-align:center">${t('doneH')}</h2><p style="text-align:center">${t('doneP',{cm:cmL,cv:esc(S.cv)})}</p>`+
+    h+=`<div class="okc" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path class="ck" pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 class="q" id="qh" style="text-align:center">${t('doneH')}</h2><p style="text-align:center">${t('doneP',{cm:cmL,cv:esc(S.cm==='email'?S.em:S.cv)})}</p>`+
     `<dl class="sum"><div><dt>${t('sName')}</dt><dd>${esc(S.fn)}</dd></div><div><dt>${t('sP')}</dt><dd>${t('n'+p.i)} · ${S.freeDone?t('free'):t('cur',{p:pkp(p)})}</dd></div><div><dt>${t('sCt')}</dt><dd dir="ltr">${esc(S.cv)}</dd></div>${S.freeDone?`<div><dt>${t('sPay')}</dt><dd>${esc(t('doneFree',{c:S.freeDone}))}</dd></div>`:`<div><dt>${t('sRf')}</dt><dd dir="ltr">${esc(S.ref)}</dd></div>`}<div><dt>${t('sId')}</dt><dd dir="ltr">${esc(S.sid)}</dd></div></dl>`+
     `<h3 class="nxh">${t('whatNext')}</h3><ol class="nxs"><li>${S.freeDone?t('freeNx1'):t('nx1')}</li><li>${t('nx2')}</li><li>${t('nx3')}</li></ol>${waLines().length?`<div class="dwa"><h3 class="nxh" style="font-size:22px;margin-bottom:4px">${t('doneWaH')}</h3><p class="sub" style="margin-bottom:12px">${t('doneWaP')}</p><div class="dwr">${waBtns('done','')}${p.id==='consultation'?waBtns('consult','o'):''}</div></div>`:''}${CONFIG.endpoint?'':`<p class="err" style="margin-top:14px">${t('demo')}</p>`}<div class="nav"><button class="btn" id="x2" style="margin-inline-start:auto">${t('close')}</button></div>`;
   }
@@ -1487,8 +1488,8 @@ async function send(){
   const ans=QS.map((q,i)=>({n:i+1,question_ar:q[0],question_en:q[1],answer:S.ans[i].mode==='voice'&&S.ans[i].blob?'VOICE ANSWER - tap to listen: '+voice[i]:S.ans[i].skip&&!S.ans[i].text.trim()?SKIPTXT:S.ans[i].text}));
   // Formspree only lists top-level fields clearly, so every answer (including voice links) gets its own field
   const fields={};ans.forEach(a=>fields['Q'+String(a.n).padStart(2,'0')+' - '+a.question_en]=a.answer);
-  const message=(free?'New Basirah submission - FREE ORDER (code '+S.promo.code+'), no payment needed':'New Basirah submission - VERIFY PAYMENT BEFORE PREPARING THE REPORT')+'\nConfirmation code: '+S.sid+'\nConsent given: '+S.consentAt+' ('+(S.consentLang||lang)+')'+'\nFull name: '+S.fn+'\nPackage: '+t('n'+p.i)+' (SAR '+pkp(p)+')\nContact ('+cm+'): '+S.cv+(S.em?'\nEmail: '+S.em:'')+'\nPaid with: '+(free?t('doneFree',{c:S.promo.code}):payMethodName())+'\nPayment reference: '+(free?'':S.ref)+'\nPayment receipt: '+receipt+'\nLanguage: '+lang+'\n\n'+ans.map(a=>a.n+'. '+a.question_en+'\n'+a.answer).join('\n\n');
-  const payload={...CONFIG.extra,subject:'New Basirah submission - '+S.fn+' - '+t('n'+p.i)+' (SAR '+pkp(p)+')',submission_id:S.sid,consent_given:true,consent_at:S.consentAt,consent_language:S.consentLang||lang,full_name:S.fn,package:p.id,price_sar:pkp(p),promo_code:S.promo&&S.promo.pk===p.id?S.promo.code:'',contact_method:cm,contact:S.cv,email:S.em||'',payment_reference:free?'':S.ref,payment_method:free?'Free (code '+S.promo.code+')':payMethodName(),payment_receipt:receipt,language:lang,voice_answers:voice.filter(Boolean).length,...fields,message};
+  const message=(free?'New Basirah submission - FREE ORDER (code '+S.promo.code+'), no payment needed':'New Basirah submission - VERIFY PAYMENT BEFORE PREPARING THE REPORT')+'\nConfirmation code: '+S.sid+'\nConsent given: '+S.consentAt+' ('+(S.consentLang||lang)+')'+'\nFull name: '+S.fn+'\nPackage: '+t('n'+p.i)+' (SAR '+pkp(p)+')\nReport by: '+cm+'\nMobile: '+S.cv+(S.em?'\nEmail: '+S.em:'')+'\nPaid with: '+(free?t('doneFree',{c:S.promo.code}):payMethodName())+'\nPayment reference: '+(free?'':S.ref)+'\nPayment receipt: '+receipt+'\nLanguage: '+lang+'\n\n'+ans.map(a=>a.n+'. '+a.question_en+'\n'+a.answer).join('\n\n');
+  const payload={...CONFIG.extra,subject:'New Basirah submission - '+S.fn+' - '+t('n'+p.i)+' (SAR '+pkp(p)+')',submission_id:S.sid,consent_given:true,consent_at:S.consentAt,consent_language:S.consentLang||lang,full_name:S.fn,package:p.id,price_sar:pkp(p),promo_code:S.promo&&S.promo.pk===p.id?S.promo.code:'',contact_method:cm,contact:S.cm==='email'?S.em:S.cv,phone:S.cv,email:S.em||'',payment_reference:free?'':S.ref,payment_method:free?'Free (code '+S.promo.code+')':payMethodName(),payment_receipt:receipt,language:lang,voice_answers:voice.filter(Boolean).length,...fields,message};
   const r=await fetchT(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)},45000);
   if(!r.ok)throw new Error(r.status);
   // keep a copy for the admin dashboard; the email above stays the primary record, so a failure here is ignored
@@ -1537,6 +1538,7 @@ function wire(){
     if(await confirmBox({title:t('rNewH'),body:t('rNewP'),ok:t('rNewOk'),cancel:t('rKeep'),danger:true})){clearDraft();resetState();lastKey="";draw()}
   };
   if(g('rs1'))g('rs1').onclick=()=>{restore();lastKey="";draw();ov.scrollTo(0,0)};
+  mw.querySelectorAll('[data-via]').forEach(b=>b.onclick=()=>{if(g('fn'))S.fn=g('fn').value;if(g('cv'))S.cv=cvVal();if(g('em'))S.em=g('em').value;S.cm=b.dataset.via;focusNext=S.cm==='email'?'#em':'';draw()});
   mw.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{sync();stopRec();a.mode=b.dataset.m;focusNext=a.mode==='type'?'#ta':'#rb';draw()});
   if(g('rb'))g('rb').onclick=async()=>{
     if(rec&&rec.state==='recording'){rec.stop();return}
@@ -1615,7 +1617,7 @@ function wire(){
       if(!S.fn)return er(t('eFn'),'fn');
       if(!S.cv)return er(t('eC'),'cv');
       S.cv=ascii(S.cv);if(!validPhone(S.cv))return er(t('eP'),'cv');
-      S.em=(g('em').value||'').trim();if(S.em&&!/^\S+@\S+\.\S+$/.test(S.em))return er(t('eE'),'em');
+      S.em=(g('em').value||'').trim();if(S.cm==='email'&&!S.em)return er(t('eEmReq'),'em');if(S.em&&!/^\S+@\S+\.\S+$/.test(S.em))return er(t('eE'),'em');
       S.step=skipPk()?'pay':'pack';
     }else if(S.step==='pack')S.step='pay';else if(S.step==='pay'){
       if(isFree())return submit();
