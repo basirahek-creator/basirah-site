@@ -135,6 +135,14 @@ When a client records a voice answer or uploads a payment receipt, the website s
 - **Consultation:** a one-tap suggestion books the next working day (Sunday to Thursday) at 7:00 pm Riyadh time.
 - **Report links** work for 14 days and renew by themselves when you send them again.
 
+## Sending reports and feedback (WhatsApp and email)
+
+- **WhatsApp, one tap:** open a client. When the report is ready, the box at the top says **Send report on WhatsApp**. It opens WhatsApp to the client's saved mobile (normalised to international digits, for example `966551234567`) with their name, a short message and the **private report link** already written. You only press Send. Afterwards Basirah asks "Did you send the report?" and marks it delivered.
+- **Private link:** `/r/…` works only for that client, is impossible to guess, and stops working after **14 days**. Sending it again renews it. The client can always ask for a new one from the expired page.
+- **Email:** **Send by email** (top box) or **Send email** (message box) sends the same report or any message **from ehsankey.ek@gmail.com**, free, through Google Apps Script (about 100 emails a day). Set it up once with `email-relay/README.md`. Until then, **Email** opens your own mail app.
+- **Send log:** every send is listed under **Messages sent** on the client and stored in the Supabase table `send_log` (client, channel, message, recipient, status, date). Status: *Opened* (WhatsApp or your mail app opened), *Sent* (you confirmed, or the email went out), *Failed* (with the reason).
+- **One-time setup:** in Supabase → SQL Editor, run `supabase/schema.sql` again (safe to repeat). It adds the `send_log` table. `/api/health` shows `"send_log":true` once it exists.
+
 ## How it works
 - The client now sees the consent text first (one language, or Arabic and English side by side), must tick the box to continue, and the date and language of their consent are saved on their record.
 - Before contact details, the client reviews all their answers (typed, voice or skipped) and can edit any of them.
