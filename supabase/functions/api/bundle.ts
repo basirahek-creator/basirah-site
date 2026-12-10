@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Built file: paste this whole thing into the Supabase function editor.
+// Do not edit by hand: change netlify/lib/*.mjs, then run: node supabase/build.mjs
 // supabase/functions/api/index.ts
 import { Buffer as Buffer3 } from "node:buffer";
 
@@ -1413,6 +1414,7 @@ function supabaseStore({ url, key, bucket = "basirah", table = "kv", fetchImpl =
       await this.setBin("upl/health-check", Buffer2.from(t));
       const bin = await this.getBin("upl/health-check");
       await this.delete("upl/health-check");
+      await this.delete(k);
       return { table: back && back.t === t, files: !!bin && bin.toString() === t };
     }
   };
