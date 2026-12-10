@@ -116,7 +116,9 @@ When a client records a voice answer or uploads a payment receipt, the website s
 
 `admin/studio.html` is your Basirah Document Studio, built into the admin area. It uses the same sign-in as the dashboard.
 
-- Open any client in the dashboard, then press **Write feedback report**. The studio opens with their name filled in and their answers (typed and voice) in a side panel, with a Copy button on each.
+- Open any client in the dashboard, then press **Write report**. The writer opens **inside the client page** (same tab, Basirah colours) with their name filled in and their answers (typed and voice) in a side panel, with a Copy button on each. Ctrl/⌘-click still opens it in its own tab.
+- **Finish & send to <name>** does everything in one go: makes the PDF, saves it, creates (or updates) the private link, closes the writer and offers **Open WhatsApp** or **Send by email**, following the client's choice. Then "Did you send the report?" marks it delivered.
+- **← Back to <name>** saves your work before closing. **Preview PDF** is still there if you want to check the pages first.
 - Each client has one report. Saving puts it in the studio library and the dashboard then shows **Report drafted**, with **Edit feedback report** and **Download PDF** buttons. The same buttons are in the printable answer summary.
 - Deleting a client also deletes their report.
 - Translation: if a translation fails, the message now ends with a **Reason:** line (for example a wrong key or no credit). If you add `ANTHROPIC_API_KEY` in Netlify (optionally `TRANSLATE_MODEL`), the studio translates on the server. Without it, it tries the browser's own translator, then the paste-it-yourself option.
