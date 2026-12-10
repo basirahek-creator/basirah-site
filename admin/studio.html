@@ -1,42 +1,43 @@
 <title>Basirah Feedback Studio</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Amiri+Quran&family=Cormorant+Garamond:wght@500;700&family=Jost:wght@400;500&family=Newsreader:ital,wght@0,400;0,500;0,700;1,400;1,700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Amiri+Quran&family=Cormorant+Garamond:wght@500;700&family=Jost:wght@400;500&family=Tajawal:wght@400;500;700&family=Newsreader:ital,wght@0,400;0,500;0,700;1,400;1,700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: one quiet column of tools beside a stage of paper pages; the PDF's horizon-and-arcs motif returns as the hairline under the header. */
 :root{
-  --bg:#F7F6F2;        /* Soft Pearl */
-  --surface:#FCFBF8;
+  /* Same colours as the Basirah admin (emerald, cream, gold). The PDF is drawn with its own colours and does not change. */
+  --bg:#FEFAF3;        /* cream */
+  --surface:#FFFFFF;
   --field:#FFFFFF;
-  --ink:#1F2C42;       /* Basirah Navy */
-  --ink2:#55607A;
-  --line:#DDD8CD;
-  --gold:#C3A178;      /* Antique Gold */
+  --ink:#0B4F4C;       /* Basirah emerald */
+  --ink2:#587571;
+  --line:#DCD3C0;
+  --gold:#B8914A;      /* gold */
   --gold-ink:#8A6C45;
-  --lav:#A99BB8;       /* Dusty Lavender */
-  --lav-ink:#6F5E85;   /* Deep Lavender, text-safe */
-  --stage:#ECE9E2;
-  --btn-bg:#1F2C42;
-  --btn-fg:#F7F6F2;
-  --focus:#7A688F;
-  --danger:#9A3B3B;
+  --lav:#9DBFB8;
+  --lav-ink:#3E6F6B;
+  --stage:#E4EDE7;     /* sage */
+  --btn-bg:#0B4F4C;
+  --btn-fg:#FFFFFF;
+  --focus:#0B4F4C;
+  --danger:#B24A3A;
   --f-display:"Cormorant Garamond",Georgia,serif;
-  --f-ui:"Jost",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-ui:"Tajawal","Jost",system-ui,-apple-system,"Segoe UI",sans-serif;
   --f-ar:"Noto Naskh Arabic","Amiri","Segoe UI",serif;
   --f-ar-d:"Amiri","Noto Naskh Arabic",serif;
   --f-doc:"Newsreader",Georgia,serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#131A29; --surface:#182033; --field:#1D2740; --ink:#EEEAE2; --ink2:#A9B1C3; --line:#2A3550;
-    --gold:#C3A178; --gold-ink:#D5B98F; --lav:#8F81A3; --lav-ink:#BDAFCF; --stage:#0E1420;
-    --btn-bg:#C3A178; --btn-fg:#1A2233; --focus:#BDAFCF; --danger:#E08A8A; color-scheme:dark;
+    --bg:#121A19; --surface:#1B2624; --field:#1F2C2A; --ink:#E7F1EE; --ink2:#A3BAB6; --line:#33403D;
+    --gold:#D3AC66; --gold-ink:#D3AC66; --lav:#5E8F88; --lav-ink:#A3CBC5; --stage:#0E1514;
+    --btn-bg:#7FC4BB; --btn-fg:#0F1E1C; --focus:#7FC4BB; --danger:#EF9582; color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#131A29; --surface:#182033; --field:#1D2740; --ink:#EEEAE2; --ink2:#A9B1C3; --line:#2A3550;
-  --gold:#C3A178; --gold-ink:#D5B98F; --lav:#8F81A3; --lav-ink:#BDAFCF; --stage:#0E1420;
-  --btn-bg:#C3A178; --btn-fg:#1A2233; --focus:#BDAFCF; --danger:#E08A8A; color-scheme:dark;
+  --bg:#121A19; --surface:#1B2624; --field:#1F2C2A; --ink:#E7F1EE; --ink2:#A3BAB6; --line:#33403D;
+  --gold:#D3AC66; --gold-ink:#D3AC66; --lav:#5E8F88; --lav-ink:#A3CBC5; --stage:#0E1514;
+  --btn-bg:#7FC4BB; --btn-fg:#0F1E1C; --focus:#7FC4BB; --danger:#EF9582; color-scheme:dark;
 }
 body{background:var(--bg);color:var(--ink);font-family:var(--f-ui);font-size:15px;line-height:1.55}
 *{box-sizing:border-box}
@@ -276,6 +277,14 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}.toast{bottom:
 /* clear digits: the serif heading font draws 1 like a capital I, so every digit comes from Lora (a proper 1). Letters keep the serif. */
 @font-face{font-family:'Cormorant Garamond';font-weight:400 500;src:url(data:font/woff2;base64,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) format('woff2');unicode-range:U+0030-0039,U+002C}
 @font-face{font-family:'Cormorant Garamond';font-weight:600 800;src:url(data:font/woff2;base64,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) format('woff2');unicode-range:U+0030-0039,U+002C}
+body.embed .top .brand,body.embed #mark,body.embed #bk,body.embed .horizon{display:none}
+body.embed .top{margin-bottom:14px}
+.finish{background:var(--gold);color:#1F1A10}
+/* phones, inside a client page: one compact row (Finish & send and Back both save the report, so the separate Save button is not needed here) */
+@media(max-width:600px){body.embed .cta.has-finish{gap:8px;flex-wrap:nowrap;padding-block:8px}
+ body.embed .cta.has-finish #btn-save-lib{display:none}
+ body.embed .cta.has-finish .big{padding:11px 14px;font-size:14.5px;white-space:nowrap}
+ body.embed .cta.has-finish #btn-finish{flex:1;overflow:hidden;text-overflow:ellipsis}}
 </style>
 
 <div class="wrap">
@@ -389,6 +398,7 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}.toast{bottom:
       <span class="cta-note">Next, see your PDF. If the other language is empty, it is translated for you.</span>
       <button id="btn-save-lib" class="ghost big" type="button">Save to library</button>
       <button id="btn-preview" class="primary big" type="button">Preview PDF &rarr;</button>
+      <button id="btn-finish" class="primary big finish" type="button" hidden>Finish &amp; send</button>
     </div>
   </section>
 
@@ -2275,8 +2285,26 @@ function makePdfBlob(){
 }
 function scMsg(t,err){var n=$('sc-msg');n.textContent=t||'';n.classList.toggle('err',!!err);}
 function canShareFiles(){try{return !!(navigator.canShare&&navigator.share&&navigator.canShare({files:[new File(['x'],'a.pdf',{type:'application/pdf'})]}));}catch(e){return false;}}
-function messageAttach(){window.open('/admin/?open='+encodeURIComponent(client.id)+'&tpl=report_file','basirah-admin');}
-function messageClient(){window.open('/admin/?open='+encodeURIComponent(client.id)+'&tpl=report','basirah-admin');}
+var EMBED=new URLSearchParams(location.search).get('embed')==='1'&&window.parent!==window;
+if(EMBED)document.body.classList.add('embed');
+function toAdmin(type,extra){if(!EMBED)return false;try{window.parent.postMessage(Object.assign({basirah:'studio',type:type,sid:client&&client.id||state.sid},extra||{}),location.origin);return true;}catch(e){return false;}}
+// one button: make the PDF, save it, create (or update) the private link, then hand over to the client page to send it
+async function finishSend(){
+  if(sending||!client)return;
+  var ok=await publishPdf(false);if(!ok)return;
+  if(!toAdmin('published'))messageClient();
+}
+function firstName(){return ((client&&client.full_name)||'').trim().split(/\s+/)[0]||'the client';}
+function showFinish(){var b=$('btn-finish');if(!b)return;b.hidden=!client;if(client){b.textContent='Finish & send to '+firstName();$('btn-preview').className='ghost big';var n=document.querySelector('.cta-note');if(n)n.style.display='none';b.closest('.cta').classList.add('has-finish');}}
+$('btn-finish').addEventListener('click',function(){finishSend();});
+// the admin's "Back" button: save the report first, then let the admin close this view
+window.addEventListener('message',async function(e){
+  if(e.origin!==location.origin||!e.data||e.data.basirah!=='admin'||e.data.type!=='save-close')return;
+  try{syncDocs();if(state.sid&&!state.isSample&&(docHasContent('en')||docHasContent('ar')))await saveToLibrary();}catch(err){}
+  toAdmin('closed');
+});
+function messageAttach(){if(toAdmin('message',{tpl:'report_file'}))return;window.open('/admin/?open='+encodeURIComponent(client.id)+'&tpl=report_file','basirah-admin');}
+function messageClient(){if(toAdmin('message',{tpl:'report'}))return;window.open('/admin/?open='+encodeURIComponent(client.id)+'&tpl=report','basirah-admin');}
 function renderSend(){
   var c=$('send-card');if(!client){c.hidden=true;return;}
   c.hidden=false;$('sc-title').textContent='Send to '+client.full_name;
@@ -2284,14 +2312,16 @@ function renderSend(){
   function btn(txt,cls,fn){var b=mkEl('button',cls,txt);b.type='button';b.disabled=sending;b.onclick=fn;act.append(b);}
   if(pdfLink){
     $('sc-state').textContent='The private link is on. It opens a page with a Download button. Anyone who has it can open the PDF, so send it only to '+client.full_name+'.'+(pdfLink.downloaded_at?' The client has downloaded it.':pdfLink.opened_at?' The client has opened it.':'');
-    btn('Message with the link','primary',messageClient);
+    btn('Finish & send to '+firstName(),'primary finish',finishSend);
+    btn('Message with the link','ghost',messageClient);
     btn('Message with the PDF to attach','ghost',messageAttach);
     btn('Copy link','ghost',function(){try{navigator.clipboard.writeText(location.origin+pdfLink.path).then(function(){toast('Link copied.');});}catch(e){toast('Copy is not available in this browser.');}});
     btn('Update with my latest edits','ghost',function(){publishPdf(false);});
     btn('Stop sharing','ghost',stopPdf);
   }else{
     $('sc-state').textContent='Recommended: create a private link. The client taps it, sees a page with a Download button, and nothing has to be attached. Or download the PDF with the button above and attach it yourself.';
-    btn('Create private link','primary',function(){publishPdf(true);});
+    btn('Finish & send to '+firstName(),'primary finish',finishSend);
+    btn('Only create the link','ghost',function(){publishPdf(true);});
     btn('Message with the PDF to attach','ghost',messageAttach);
   }
   if(canShareFiles())btn('Share the PDF file…','ghost',shareFile);
@@ -2308,6 +2338,7 @@ async function publishPdf(thenMessage){
     var j=await BPDF(client.id,'PUT',blob);
     pdfLink=j.pdf_link;scMsg('Done. The private link is ready.');
     if(thenMessage)messageClient();
+    return true;
   }catch(e){scMsg(e&&e.message==='nopdf'?'The PDF could not be prepared. See the message above.':(e&&e.message)||'The link could not be created. Please try again.',true);}
   finally{sending=false;renderSend();}
 }
@@ -2358,7 +2389,7 @@ async function loadClient(sid){
   try{
     var j=await BAPI('GET','/submissions/'+encodeURIComponent(sid));
     client=j.submission;clientSid=sid;client.report_link=j.report_link;pdfLink=j.pdf_link||null;
-    buildPanel(client);renderSend();
+    buildPanel(client);renderSend();showFinish();
     var b=$('btn-ans');b.hidden=false;b.onclick=function(){setPanel($('cl-panel').hidden);};
     setPanel(window.innerWidth>=1200);
     return j;
