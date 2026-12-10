@@ -1109,6 +1109,13 @@ const phoneOf=s=>s.phone!==undefined?s.phone:s.contact_method!=='Email'?normPh(s
 const emailOf=s=>s.email!==undefined?s.email:s.contact_method==='Email'&&/@/.test(s.contact)?s.contact:'';
 const contactText=s=>[phoneOf(s)?showPh(phoneOf(s)):'',emailOf(s)].filter(Boolean).join(' · ')||s.contact;
 // the single most useful next action for this order, shown as one big button at the top of the panel
+// next working day in Saudi Arabia (Sunday to Thursday) at 7:00 pm Riyadh time (UTC+3, no daylight saving)
+function nextSlot(from=Date.now()){
+  const R=3*HOUR;let d=new Date(from+R);d.setUTCDate(d.getUTCDate()+1);
+  while([5,6].includes(d.getUTCDay()))d.setUTCDate(d.getUTCDate()+1);   // Friday and Saturday are the weekend
+  return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),19)-R;
+}
+const fmtSug=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(t))+' (Riyadh)';
 function nextStep(s){
   const pay=s.payment_status,rep=s.report_status;let t='',hint='',btn='';
   if(!s.is_free&&pay==='pending'){t='Check the payment';hint='Compare the receipt with your bank, then verify or reject.';btn='<button class="btn" data-do="go-pay">Check payment</button>'}
@@ -1174,6 +1181,7 @@ function drawer(){
      <button class="btn sm o" id="rb" ${B} ${s.report_status==='not_started'?'disabled':''}>Move back a step</button></div></details></section>
    ${s.consult_status?`<section class="sec"><h3>Consultation call</h3><div class="fgrid" style="margin-top:0"><div class="fld"><label for="cs">Status</label><select id="cs">${Object.entries(CONL).map(([k,v])=>`<option value="${k}" ${s.consult_status===k?'selected':''}>${v}</option>`).join('')}</select></div>
     <div class="fld"><label for="ca">Date and time</label><input id="ca" type="datetime-local" value="${s.consult_at?toLocalInput(s.consult_at):''}"></div></div>
+    ${s.consult_at?'':`<p style="margin-top:8px"><button type="button" class="chip" data-do="csug">Suggest ${esc(fmtSug(nextSlot()))}</button></p>`}
     <p class="hint" style="margin-top:8px">Changes save by themselves.</p></section>`:''}
    <section class="sec"><h3>Notes</h3><textarea id="nt" aria-label="Notes" maxlength="4000" placeholder="Anything worth remembering about this client">${esc(s.notes)}</textarea><p class="hint" style="margin-top:6px">Saves by itself when you click outside the box.</p></section>
    <section class="sec"><details><summary><h3 style="margin:0">Answers (${ans.length})</h3></summary><div style="margin-top:12px">
@@ -1199,7 +1207,7 @@ function drawer(){
     if(s.report_status==='delivered'&&!await confirmBox({title:'Undo delivery?',body:'This removes the delivered status so you can correct it. The client is not notified.',ok:'Undo delivery'}))return;
     act({report_status:to},'Moved back to “'+REPL[to][0]+'”')};
   // consultation and notes save by themselves (no Save buttons)
-  const saveConsult=()=>patchById(s.id,{consult_status:g('cs').value,consult_at:g('ca').value?new Date(g('ca').value).toISOString():null},'Consultation saved ✓');
+  const saveConsult=()=>patchById(s.id,{consult_status:g('cs').value,consult_at:g('ca').value?new Date(g('ca').value).toISOString():null},'Consultation saved ✓').then(ok=>{if(ok)drawer()});
   if(g('cs'))g('cs').onchange=saveConsult;if(g('ca'))g('ca').onchange=saveConsult;
   g('nt').onchange=()=>{if(g('nt').value!==(st.detail.notes||''))patchById(s.id,{notes:g('nt').value},'Notes saved ✓')};
   if(g('sv'))g('sv').onclick=()=>summaryView(s);
@@ -1410,6 +1418,7 @@ async function drawerAction(e){
   else if(a==='rjno'){st.rej=null;drawer()}
   else if(a==='gother'){openDrawer(b.dataset.v)}
   else if(a==='askrc'){m.tpl='payment_issue';m.text=tplFill('payment_issue',m.lang,s);drawer();setTimeout(()=>{const c=$('#msc');if(c)c.scrollIntoView({block:'center'})},60)}
+  else if(a==='csug'){const t=nextSlot(),ca=$('#ca'),cs=$('#cs');if(!ca)return;ca.value=toLocalInput(new Date(t).toISOString());if(cs&&cs.value==='not_scheduled')cs.value='scheduled';ca.dispatchEvent(new Event('change'))}
   else if(a==='go-pay'){const p=$('#psec');if(p){p.scrollIntoView({behavior:'smooth',block:'start'});p.querySelector('#pv,button')?.focus({preventScroll:true})}}
   else if(a==='ecopen'){st.edc=s.id;drawer();$('#dw .nat')?.focus()}
   else if(a==='ecno'){st.edc=null;drawer()}
