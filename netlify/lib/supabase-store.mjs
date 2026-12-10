@@ -51,6 +51,18 @@ export function supabaseStore({ url, key, bucket = 'basirah', table = 'kv', fetc
     async setBin(k, buf) {
       await must(await sto(objPath(k), { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-upsert': 'true' }, body: new Uint8Array(buf) }), 'file write');
     },
+    // send log (table send_log). Returns false when the table is missing, so the caller keeps the entry elsewhere.
+    async addLog(row) {
+      const r = await rest('send_log', { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify([row]) });
+      if (r.ok) return true;
+      if (r.status === 404 || r.status === 400) return false;
+      await must(r, 'send log write');
+    },
+    async listLogs(sid) {
+      const r = await rest('send_log?select=created_at,submission_id,client_name,channel,kind,recipient,status,detail&submission_id=eq.' + encodeURIComponent(sid) + '&order=created_at.desc&limit=50');
+      return r.ok ? r.json() : null;
+    },
+    async deleteLogs(sid) { await rest('send_log?submission_id=eq.' + encodeURIComponent(sid), { method: 'DELETE', headers: { prefer: 'return=minimal' } }); },
     // used by /api/health: proves that the table and the bucket both work
     async selfCheck() {
       const k = 'health/check', t = String(Date.now());
@@ -59,7 +71,8 @@ export function supabaseStore({ url, key, bucket = 'basirah', table = 'kv', fetc
       await this.setBin('upl/health-check', Buffer.from(t));
       const bin = await this.getBin('upl/health-check');
       await this.delete('upl/health-check'); await this.delete(k);
-      return { table: back && back.t === t, files: !!bin && bin.toString() === t };
+      const log = (await rest('send_log?select=id&limit=1')).ok;
+      return { table: back && back.t === t, files: !!bin && bin.toString() === t, send_log: log };
     },
   };
 }
