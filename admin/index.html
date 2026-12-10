@@ -1197,10 +1197,11 @@ const SKIPPED='SKIPPED BY CLIENT',VOICEP='VOICE ANSWER - tap to listen: ';
 const voiceUrl=a=>a.a.startsWith(VOICEP)?safeUrl(a.a.slice(VOICEP.length)):'';
 function qaHtml(a){const v=voiceUrl(a);return `<div class="qa"><b>${a.n}. ${esc(a.q)}</b>${v?`<span class="bd blue"><i></i>Voice answer</span><audio controls preload="none" src="${esc(v)}"></audio>`:a.a===SKIPPED?'<span class="bd grey"><i></i>Skipped by client</span>':`<p dir="auto">${esc(a.a)||'—'}</p>`}</div>`}
 const studioUrl=(s,extra='')=>'/admin/studio.html?sid='+encodeURIComponent(s.id)+extra;
+const pdfDaysLeft=l=>l&&l.expires_at?Math.ceil((Date.parse(l.expires_at)-Date.now())/86400000):99;
 function pdfBlock(s){
-  const l=s.pdf_link;
-  return l?`<div class="note" style="background:var(--greenbg);color:var(--green)" role="status"><b>PDF shared by private link</b> · updated ${fmtD(l.at)}<br>${l.downloaded_at?'Client downloaded it '+fmtD(l.downloaded_at):l.opened_at?'Client opened the link '+fmtD(l.opened_at)+(l.opens>1?' ('+l.opens+' times)':''):'Not opened by the client yet'}</div>
-   <div class="row" style="margin-bottom:12px"><button class="btn sm" data-do="sendpdf">Send link on WhatsApp</button><button class="btn sm o" data-do="sendfile">Send PDF as attachment</button><button class="btn sm o" data-do="copylink">Copy link</button><button class="btn sm dgo" data-do="stoppdf">Stop sharing</button></div>`
+  const l=s.pdf_link,dl=pdfDaysLeft(l),dead=l&&(l.expired||dl<=0);
+  return l?`${dead?`<div class="note" role="alert"><b>This link has expired.</b> The client sees a page asking them to message you for a new one. Press <b>Renew link</b>, or just send it again (sending renews it).</div>`:''}<div class="note" style="background:var(--greenbg);color:var(--green)" role="status"><b>PDF shared by private link</b> · updated ${fmtD(l.at)}${l.expires_at&&!dead?` · works until ${fmtD(l.expires_at)}`:''}<br>${l.downloaded_at?'Client downloaded it '+fmtD(l.downloaded_at):l.opened_at?'Client opened the link '+fmtD(l.opened_at)+(l.opens>1?' ('+l.opens+' times)':''):'Not opened by the client yet'}</div>
+   <div class="row" style="margin-bottom:12px"><button class="btn sm" data-do="sendpdf">Send link on WhatsApp</button><button class="btn sm o" data-do="sendfile">Send PDF as attachment</button><button class="btn sm o" data-do="copylink">Copy link</button>${dead||dl<=7?'<button class="btn sm o" data-do="renewpdf">Renew link</button>':''}<button class="btn sm dgo" data-do="stoppdf">Stop sharing</button></div>`
   :`<p class="hint" style="margin-bottom:8px">To send the PDF, open the studio and press “Send to client”, or send it as an attachment.</p>${s.report_link?`<div class="row" style="margin-bottom:12px"><button class="btn sm o" data-do="sendfile">Send PDF as attachment</button></div>`:''}`;
 }
 function reportBlock(s){
@@ -1404,10 +1405,13 @@ async function drawerAction(e){
   else if(a==='dlpdf'){
     if(s.pdf_link){try{const r=await fetch('/api/admin/submissions/'+encodeURIComponent(s.id)+'/pdf',{headers:{Authorization:'Bearer '+st.token}});if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob()),x=document.createElement('a');x.href=u;x.download='Basirah Report - '+s.full_name.replace(/[\\\/:*?"<>|]/g,'')+'.pdf';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('PDF downloaded')}catch{toast('The PDF could not be downloaded',true)}}
     else window.open(studioUrl(s,'&dl=1'),'_blank','noopener')}
-  else if(a==='sendpdf'){m.tpl='report';m.text=tplFill('report',m.lang,s);drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(a==='renewpdf'){if(!await renewPdf(s))return;toast('Link renewed')}
+  else if(a==='sendpdf'){if(pdfDaysLeft(s.pdf_link)<=7&&!await renewPdf(s))return;m.tpl='report';m.text=tplFill('report',m.lang,s);drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'})}
   else if(a==='stoppdf'){if(!await confirmBox({title:'Stop sharing this report?',body:'The private link will stop working straight away. You can create a new one from the studio later.',ok:'Stop sharing',danger:true}))return;
     try{const j=await api('DELETE','/submissions/'+encodeURIComponent(s.id)+'/pdf');patchLocal(j.submission);st.detail.pdf_link=null;if(m.tpl==='report'){m.tpl='';m.text=''}drawer();toast('Link switched off')}catch(err){if(!err.handled)toast(err.message,true)}}
 }
+// gives the report link a fresh expiry period; sending a link that is expired or about to expire renews it first
+async function renewPdf(s){try{const j=await api('POST','/submissions/'+encodeURIComponent(s.id)+'/pdf');patchLocal(j.submission);st.detail.pdf_link=j.pdf_link;drawer();return true}catch(err){if(!err.handled)toast(err.message,true);return false}}
 document.addEventListener('click',e=>{if(e.target.closest('[data-go-reviews]')){st.openId=null;st.detail=null;if(typeof closeDrawer==='function')closeDrawer();go('reviews')}});
 function drawerInput(e){
   const s=st.detail;if(!s||s.error)return;const m=mstate(s);

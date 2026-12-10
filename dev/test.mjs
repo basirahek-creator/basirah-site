@@ -151,6 +151,30 @@ const mine = await handleAdmin(new Request('http://x/api/admin/submissions/BSR-P
 const live = (await (await put(pdfBytes)).json()).pdf_link.path;
 { const mine2 = await handleAdmin(new Request('http://x/api/admin/submissions/BSR-PAY111/pdf', { headers: { authorization: 'Bearer ' + token } }), store, env); assert.equal(mine2.status, 200); assert.equal((await mine2.arrayBuffer()).byteLength, pdfBytes.length);
   assert.equal((await handleAdmin(new Request('http://x/api/admin/submissions/BSR-PAY111/pdf'), store, env)).status, 401); } assert.equal((await handleReport(rq('GET', live), store)).status, 200);
+// ---- report links expire after PDF_DAYS days; renewing brings the same link back ----
+{
+  const { PDF_DAYS } = await import('../netlify/lib/core.mjs');
+  const fresh = (await (await put(pdfBytes)).json()).pdf_link;
+  const left = Date.parse(fresh.expires_at) - Date.now();
+  assert.ok(left > (PDF_DAYS - 0.01) * 86400000 && left <= PDF_DAYS * 86400000); assert.equal(fresh.expired, false);
+  const meta = await store.get('pdfmeta/BSR-PAY111');
+  await store.set('pdfmeta/BSR-PAY111', { ...meta, expires_at: new Date(Date.now() - 1000).toISOString() });
+  let x = await handleReport(rq('GET', fresh.path), store); assert.equal(x.status, 410);
+  const page = await x.text(); assert.match(page, /expired|انتهت/); assert.ok(!page.includes('/download'));
+  assert.equal((await handleReport(rq('GET', fresh.path + '/download'), store)).status, 410);   // the PDF itself is closed too
+  assert.equal((await handleReport(rq('GET', fresh.path + '/view'), store)).status, 410);
+  assert.equal((await adm('GET', '/api/admin/submissions/BSR-PAY111', undefined, token))[1].pdf_link.expired, true);
+  assert.equal((await adm('POST', '/api/admin/submissions/BSR-PAY111/pdf'))[0], 401);           // renewing needs the admin
+  const [rc, rj] = await adm('POST', '/api/admin/submissions/BSR-PAY111/pdf', undefined, token);
+  assert.equal(rc, 200); assert.equal(rj.pdf_link.token, fresh.token); assert.equal(rj.pdf_link.expired, false);
+  assert.match(rj.submission.history.at(-1).action, /renewed/);
+  assert.equal((await handleReport(rq('GET', fresh.path + '/download'), store)).status, 200);
+  // a link sent before expiry existed keeps working and gets the full period from its next visit
+  const { expires_at, ...legacy } = await store.get('pdfmeta/BSR-PAY111'); await store.set('pdfmeta/BSR-PAY111', legacy);
+  assert.equal((await handleReport(rq('GET', fresh.path), store)).status, 200);
+  assert.ok((await store.get('pdfmeta/BSR-PAY111')).expires_at);
+}
+
 [c] = await adm('DELETE', '/api/admin/submissions/BSR-PAY111', undefined, token);
 assert.equal((await handleReport(rq('GET', live), store)).status, 404); assert.equal((await handleReport(rq('GET', live + '/download'), store)).status, 404);   // deleting a client removes the link
 // deleting a client removes their report too

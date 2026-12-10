@@ -125,7 +125,7 @@ export async function handleSubmit(req, store) {
   const name = str(b.full_name, 200), contact = str(b.contact, 200);
   if (!pkg || !name || !contact) return fail(400, 'Missing required fields');
   if (await store.get(keyOf(id))) return json({ ok: true, duplicate: true });   // a retry of the same submission
-  if (await overLimit(store, req, 'rl/sub/', LIMITS.submitsPerHour)) return fail(429, 'Too many orders from this connection. Please wait an hour and try again.');
+  if (await overLimit(store, req, 'rl/sub-', LIMITS.submitsPerHour)) return fail(429, 'Too many orders from this connection. Please wait an hour and try again.');
 
   const answers = Object.keys(b)
     .map((k) => { const m = /^Q(\d{2}) - (.*)$/s.exec(k); return m && typeof b[k] === 'string' ? { n: +m[1], q: m[2].slice(0, 1000), a: b[k].slice(0, 8000) } : null; })
@@ -721,7 +721,11 @@ export async function handleSettings(req, store) {
 
 /* ---------------- report PDF with a private link the client can open ---------------- */
 const MAX_PDF = 4_000_000;
-const pdfLink = (m) => ({ token: m.token, path: '/r/' + m.token, size: m.size, at: m.at, opens: m.opens || 0, opened_at: m.opened_at || null, downloaded_at: m.downloaded_at || null });
+// report links stop working this many days after they were last published, renewed or sent; the admin can renew in one tap
+export const PDF_DAYS = 14;
+const pdfExpiry = (t = Date.now()) => new Date(t + PDF_DAYS * 86400000).toISOString();
+const pdfExpired = (m, t = Date.now()) => !!m.expires_at && Date.parse(m.expires_at) <= t;
+const pdfLink = (m) => ({ token: m.token, path: '/r/' + m.token, size: m.size, at: m.at, opens: m.opens || 0, opened_at: m.opened_at || null, downloaded_at: m.downloaded_at || null, expires_at: m.expires_at || null, expired: pdfExpired(m) });
 async function dropPdf(store, id) {
   const m = await store.get('pdfmeta/' + id);
   if (m) { await store.delete('pdf/' + m.token); await store.delete('pdftok/' + m.token); await store.delete('pdfmeta/' + id); }
@@ -736,7 +740,7 @@ async function handlePdf(req, store, rec) {
     const old = await store.get('pdfmeta/' + id);
     let token = old?.token;
     if (!token) do { token = randomBytes(8).toString('base64url'); } while (await store.get('pdftok/' + token));   // 11 characters: short enough for WhatsApp, still impossible to guess
-    const meta = { token, size: buf.length, at: t, sid: id, name: str((rec.full_name || '').split(/\s+/)[0], 40), lang: rec.language === 'ar' ? 'ar' : 'en', opens: old?.opens || 0, opened_at: old?.opened_at || null, downloaded_at: old?.downloaded_at || null };
+    const meta = { token, size: buf.length, at: t, sid: id, name: str((rec.full_name || '').split(/\s+/)[0], 40), lang: rec.language === 'ar' ? 'ar' : 'en', opens: old?.opens || 0, opened_at: old?.opened_at || null, downloaded_at: old?.downloaded_at || null, expires_at: pdfExpiry() };
     await store.setBin('pdf/' + token, buf); await store.set('pdftok/' + token, { sid: id }); await store.set('pdfmeta/' + id, meta);
     const next = { ...rec, history: [...rec.history, { at: t, by: 'admin', action: old ? 'Report PDF updated (same private link)' : 'Report PDF published with a private link' }], updated_at: t };
     await store.set(keyOf(id), next);
@@ -746,6 +750,15 @@ async function handlePdf(req, store, rec) {
     const m = await store.get('pdfmeta/' + id), buf = m && (await store.getBin('pdf/' + m.token));
     if (!buf) return fail(404, 'No PDF has been published for this client yet');
     return new Response(buf, { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="Basirah-Report.pdf"', 'cache-control': 'no-store' } });
+  }
+  if (req.method === 'POST') {          // renew: the same link works again for PDF_DAYS days from now
+    const m = await store.get('pdfmeta/' + id);
+    if (!m) return fail(404, 'No PDF has been published for this client yet');
+    const was = pdfExpired(m), meta = { ...m, expires_at: pdfExpiry() };
+    await store.set('pdfmeta/' + id, meta);
+    const next = { ...rec, history: [...rec.history, { at: t, by: 'admin', action: (was ? 'Expired report link renewed' : 'Report link renewed') + ' until ' + meta.expires_at.slice(0, 10) }], updated_at: t };
+    await store.set(keyOf(id), next);
+    return json({ pdf_link: pdfLink(meta), submission: next });
   }
   if (req.method === 'DELETE') {
     const had = await dropPdf(store, id);
@@ -804,6 +817,15 @@ ${lines.length ? `<div class="q"><p>${both('Questions about your report, or woul
 <script>document.querySelectorAll('[data-set]').forEach(function(b){b.onclick=function(){var l=b.dataset.set,h=document.documentElement;h.lang=l;h.dir=l==='ar'?'rtl':'ltr';document.querySelectorAll('[data-set]').forEach(function(x){x.setAttribute('aria-pressed',x===b)})}})</script>
 </body></html>`;
 }
+// shown instead of the report once its link has expired: the client can ask for a fresh link in one tap
+function expiredPage(meta, settings) {
+  const ar = meta.lang === 'ar', sid = meta.sid || '';
+  const msg = ar ? 'السلام عليكم، انتهت صلاحية رابط تقرير بصيرة الخاص بي (' + sid + '). هل يمكن إرسال رابط جديد؟' : 'Hello, the link to my Basirah report (' + sid + ') has expired. Could you send me a new one?';
+  const btns = (settings?.whatsapp || []).map((l) => `<a class="b" target="_blank" rel="noopener" href="${H('https://wa.me/' + l.number + '?text=' + encodeURIComponent(msg))}">${H(ar ? 'اطلب رابطاً جديداً عبر واتساب' : 'Ask for a new link on WhatsApp')}${settings.whatsapp.length > 1 ? ' · ' + H(ar ? l.label_ar || l.label : l.label) : ''}</a>`).join('') || `<a class="b" href="/">${ar ? 'اذهب إلى موقعنا' : 'Go to our website'}</a>`;
+  return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Basirah</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#FEFAF3;color:#0B4F4C;font:17px/1.6 system-ui,'Segoe UI',Tahoma,sans-serif}main{max-width:440px;background:#fff;border:1px solid #DCD3C0;border-radius:24px;padding:32px 26px;text-align:center}h1{font-size:24px;margin:0 0 8px}p{color:#587571;margin:0 0 20px}.b{display:block;background:#0B4F4C;color:#FEFAF3;border-radius:99px;padding:14px 20px;font-weight:700;text-decoration:none;margin-top:10px}@media(prefers-color-scheme:dark){body{background:#121a19;color:#7fc4bb}main{background:#1b2624;border-color:#33403d}p{color:#a3bab6}.b{background:#7fc4bb;color:#121a19}}</style></head>
+<body><main><h1>${ar ? 'انتهت صلاحية هذا الرابط' : 'This link has expired'}</h1><p>${ar ? 'لحماية خصوصيتك، تعمل روابط التقارير لفترة محدودة. راسلنا وسنرسل لك رابطاً جديداً.' : 'To protect your privacy, report links work for a limited time. Message us and we will send you a new one.'}</p>${btns}</main></body></html>`;
+}
 export async function handleReport(req, store) {
   if (!['GET', 'HEAD'].includes(req.method)) return fail(405, 'Method not allowed');
   const segs = new URL(req.url).pathname.split('/').filter(Boolean);       // ['r', token, action?]
@@ -813,6 +835,11 @@ export async function handleReport(req, store) {
   const ptr = await store.get('pdftok/' + token);
   const meta = ptr && (await store.get('pdfmeta/' + ptr.sid));
   if (!meta || meta.token !== token) return nf();
+  if (!meta.expires_at) { meta.expires_at = pdfExpiry(); await store.set('pdfmeta/' + ptr.sid, meta); }   // links sent before expiry existed get the full period from their next visit
+  if (pdfExpired(meta)) {
+    const html = expiredPage(meta, await store.get('settings'));
+    return new Response(req.method === 'HEAD' ? null : html, { status: 410, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
+  }
   const human = req.method === 'GET' && !BOT.test(req.headers.get('user-agent') || '');
   const touch = async (field) => {      // lets you see in the dashboard that the client opened or downloaded the report
     if (!human) return;
@@ -844,7 +871,7 @@ export async function handleUpload(req, store) {
   const buf = Buffer.from(await req.arrayBuffer());
   if (!buf.length) return fail(400, 'The file is empty');
   if (buf.length > MAX_FILE) return fail(413, 'The file is too large (limit 5 MB)');
-  if (await overLimit(store, req, 'rl/upn/', LIMITS.uploadsPerHour) || await overLimit(store, req, 'rl/upb/', LIMITS.uploadBytesPerHour, buf.length))
+  if (await overLimit(store, req, 'rl/upn-', LIMITS.uploadsPerHour) || await overLimit(store, req, 'rl/upb-', LIMITS.uploadBytesPerHour, buf.length))
     return fail(429, 'Too many files from this connection. Please wait an hour and try again.');
   let id; do { id = randomBytes(12).toString('base64url'); } while (await store.get('uplmeta/' + id));
   await store.setBin('upl/' + id, buf);
