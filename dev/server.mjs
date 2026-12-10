@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 const siteIdx = args.indexOf('--site');
 const sitePath = siteIdx >= 0 ? path.resolve(args[siteIdx + 1]) : null;
 const port = +process.env.PORT || 8888;
-const env = { ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'demo' };
+const env = { ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'demo', EMAIL_RELAY_URL: process.env.EMAIL_RELAY_URL || '', EMAIL_RELAY_KEY: process.env.EMAIL_RELAY_KEY || '' };
 const dir = path.join(root, '.data');
 await mkdir(dir, { recursive: true });
 

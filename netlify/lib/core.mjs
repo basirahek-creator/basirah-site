@@ -212,6 +212,28 @@ const summary = (r, withReport = new Set(), withPdf = new Set()) => {
 
 // many records at once: one call when the store can do it (Supabase), otherwise one read per key
 const valuesOf = async (store, prefix) => (store.listValues ? store.listValues(prefix) : (await Promise.all((await store.list(prefix)).map((k) => store.get(k)))).filter(Boolean));
+/* ---------------- send log: every WhatsApp or email sent to a client (Supabase table send_log; the main store when it is missing) ----------------
+   status: opened = WhatsApp or the email app was opened with the message ready (you press send there)
+           confirmed = you confirmed it was sent · sent = the server sent the email · failed = the email could not be sent (detail says why) */
+const SEND_CH = ['whatsapp', 'email', 'copy'], SEND_ST = ['opened', 'confirmed', 'sent', 'failed'];
+let sendSeq = 0;
+async function logSend(store, row) {
+  const r = { created_at: now(), submission_id: row.submission_id, client_name: str(row.client_name, 200), channel: row.channel, kind: str(row.kind, 40), recipient: str(row.recipient, 200), status: row.status, detail: str(row.detail, 300) };
+  try { if (store.addLog && (await store.addLog(r))) return r; } catch (e) { console.error('send_log', e?.message || e); }
+  await store.set('sendlog/' + r.submission_id + '.' + Date.now().toString(36) + randomBytes(2).toString('hex'), { ...r, seq: Date.now() * 1000 + (++sendSeq % 1000) });
+  return r;
+}
+async function listSends(store, sid) {
+  let rows = [];
+  try { if (store.listLogs) rows = (await store.listLogs(sid)) || []; } catch { rows = []; }
+  const kv = await valuesOf(store, 'sendlog/' + sid + '.');
+  // newest first; two entries in the same millisecond keep the order they were written in (table id, or seq)
+  return [...rows, ...kv].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || (b.id || b.seq || 0) - (a.id || a.seq || 0)).slice(0, 50).map(({ seq, ...x }) => x);
+}
+async function dropSends(store, sid) {
+  for (const k of await store.list('sendlog/' + sid + '.')) await store.delete(k);
+  try { if (store.deleteLogs) await store.deleteLogs(sid); } catch {}
+}
 async function load(store, id) { return id ? store.get(keyOf(id)) : null; }
 
 /* ---------------- moving to another host: the old site hands out everything, the new one takes it in ---------------- */
@@ -348,17 +370,21 @@ async function handleAdminInner(req, store, env, base = '/api/admin') {
     let b = {}; try { b = await req.json(); } catch {}
     const ch = { whatsapp: 'WhatsApp', email: 'email', copy: 'copied to send elsewhere' }[b.channel];
     if (!ch) return fail(400, 'Unknown channel');
+    const status = b.status === 'confirmed' ? 'confirmed' : 'opened';
+    await logSend(store, { submission_id: id, client_name: rec.full_name, channel: b.channel, kind: str(b.tpl, 40) || 'custom', recipient: str(b.to, 200), status });
+    if (status === 'confirmed') return json({ submission: rec, sends: await listSends(store, id) });
     const t = now(), what = str(b.what, 80);
     const next = { ...rec, history: [...rec.history, { at: t, by: 'admin', action: 'Message to client (' + ch + ')' + (what ? ': ' + what : '') }], last_contacted_at: t, updated_at: t, ...(b.kind === 'delay' ? { delay_notice_at: t, delay_notices: (rec.delay_notices || 0) + 1 } : {}) };
     await store.set(keyOf(id), next);
-    return json({ submission: next });
+    return json({ submission: next, sends: await listSends(store, id) });
   }
+  if (parts[2] === 'email' && m === 'POST') return handleEmail(req, store, env, rec);
 
   if (m === 'GET') {
     const d = await store.get('doc/r-' + id);
     const pm = await store.get('pdfmeta/' + id);
     const rm = await store.get('rvmeta/' + id);
-    return json({ submission: rec, report_link: d ? { id: d.id, title: d.title || '', updatedAt: d.updatedAt || 0 } : null, pdf_link: pm ? pdfLink(pm) : null, review_link: rm ? { token: rm.token, path: '/v/' + rm.token, requested_at: rm.requested_at } : null });
+    return json({ submission: rec, report_link: d ? { id: d.id, title: d.title || '', updatedAt: d.updatedAt || 0 } : null, pdf_link: pm ? pdfLink(pm) : null, sends: await listSends(store, id), email_enabled: emailOn(env), review_link: rm ? { token: rm.token, path: '/v/' + rm.token, requested_at: rm.requested_at } : null });
   }
 
   if (m === 'DELETE') {
@@ -369,7 +395,7 @@ async function handleAdminInner(req, store, env, base = '/api/admin') {
     }
     await dropFiles(store, rec);                       // the client's voice answers and receipt go too
     await store.delete(keyOf(id)); await store.delete('doc/r-' + id); await dropPdf(store, id);
-    await dropReview(store, id);
+    await dropReview(store, id); await dropSends(store, id);
     return json({ ok: true });
   }
 
@@ -553,6 +579,51 @@ export async function handleTranslate(req, env, fetchImpl = fetch) {
   const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   let result; try { result = JSON.parse(text); } catch { return fail(502, 'The translation could not be read', { code: 'invalid_json' }); }
   return json({ result });
+}
+
+/* ---------------- email: sent from your own Gmail through a free Google Apps Script relay (see email-relay/README.md) ----------------
+   Needs EMAIL_RELAY_URL and EMAIL_RELAY_KEY on the server. Gmail allows about 100 recipients a day on a free account. */
+const emailOn = (env) => !!(env.EMAIL_RELAY_URL && env.EMAIL_RELAY_KEY);
+const emailOf = (rec) => rec.email || (rec.contact_method === 'Email' && EMAIL_RE.test(rec.contact || '') ? rec.contact.toLowerCase() : '');
+// the message as a simple branded email: *bold* like WhatsApp, links clickable, the report link as a big button
+export function emailHtml(text, lang, origin = '') {
+  const ar = lang === 'ar', esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const report = (/https?:\/\/\S+\/r\/[A-Za-z0-9_-]{10,40}/.exec(text) || [])[0];
+  const body = esc(text).split(/\n{2,}/).map((p) => '<p style="margin:0 0 14px">' + p.replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#0B4F4C">$1</a>').replace(/\n/g, '<br>') + '</p>').join('');
+  const btn = report ? `<p style="margin:22px 0 8px;text-align:center"><a href="${esc(report)}" style="display:inline-block;background:#0B4F4C;color:#FEFAF3;text-decoration:none;font-weight:700;padding:13px 28px;border-radius:99px">${ar ? 'افتح تقريرك' : 'Open your report'}</a></p><p style="margin:0;text-align:center;color:#587571;font-size:13px">${ar ? 'الرابط خاص بك ويعمل لمدة 14 يوماً.' : 'This link is private to you and works for 14 days.'}</p>` : '';
+  return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><body style="margin:0;background:#FEFAF3;padding:24px 12px;font:16px/1.65 Tahoma,Arial,sans-serif;color:#0B4F4C">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #DCD3C0;border-radius:18px;overflow:hidden" dir="${ar ? 'rtl' : 'ltr'}">
+<div style="background:#0B4F4C;color:#FEFAF3;padding:18px 24px;font-size:22px;font-weight:700">${ar ? 'بصيرة' : 'Basirah'} <span style="color:#B8914A;font-size:14px;font-weight:400">${ar ? 'من إحسان' : 'by EhsanKey'}</span></div>
+<div style="padding:24px;text-align:${ar ? 'right' : 'left'}">${body}${btn}</div>
+<div style="border-top:3px solid #B8914A;padding:12px 24px;color:#587571;font-size:12.5px">${ar ? 'بصيرة · تأمّل ذاتي، وليس تشخيصاً.' : 'Basirah · Self-reflection, not diagnosis.'}${origin ? ' · <a href="' + esc(origin) + '" style="color:#587571">' + esc(origin.replace(/^https?:\/\//, '')) + '</a>' : ''}</div>
+</div></body></html>`;
+}
+async function handleEmail(req, store, env, rec, fetchImpl = fetch) {
+  let b = {}; try { b = await req.json(); } catch { return fail(400, 'Invalid JSON'); }
+  const to = emailOf(rec), text = str(b.text, 8000), lang = b.lang === 'ar' ? 'ar' : 'en', kind = str(b.tpl, 40) || 'custom';
+  if (!to) return fail(400, 'This client has no email address. Add one under Client first.');
+  if (!text) return fail(400, 'The message is empty.');
+  if (!emailOn(env)) return fail(503, 'Email sending is not set up yet. Follow email-relay/README.md, or use the Email button to send it from your own mail app.', { code: 'email_off' });
+  if (/\/r\/[A-Za-z0-9_-]{10,40}/.test(text)) await renewPdfLink(store, rec.id);   // the client gets a full 14 days from now
+  const subject = str(b.subject, 200) || (kind === 'report' ? (lang === 'ar' ? 'تقريرك من بصيرة جاهز' : 'Your Basirah report is ready') : (lang === 'ar' ? 'رسالة من بصيرة' : 'A message from Basirah'));
+  const origin = new URL(req.url).origin;
+  let ok = false, detail = '';
+  try {
+    const r = await fetchImpl(env.EMAIL_RELAY_URL, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, redirect: 'follow',
+      body: JSON.stringify({ key: env.EMAIL_RELAY_KEY, to, subject, text: text.replace(/\*([^*\n]+)\*/g, '$1'), html: emailHtml(text, lang, origin), name: env.EMAIL_FROM_NAME || (lang === 'ar' ? 'بصيرة من إحسان' : 'Basirah by EhsanKey') }) });
+    const j = await r.json().catch(() => ({}));
+    ok = r.ok && j.ok === true;
+    detail = ok ? (typeof j.remaining === 'number' ? j.remaining + ' emails left today' : '') : (j.error || 'HTTP ' + r.status);
+  } catch (e) { detail = 'Could not reach the email relay: ' + String(e?.message || e).slice(0, 120); }
+  await logSend(store, { submission_id: rec.id, client_name: rec.full_name, channel: 'email', kind, recipient: to, status: ok ? 'sent' : 'failed', detail });
+  const t = now(), next = { ...rec, history: [...rec.history, { at: t, by: 'admin', action: ok ? 'Email sent to ' + to + ' (' + (kind === 'custom' ? 'own message' : kind) + ')' : 'Email to ' + to + ' failed: ' + detail }], updated_at: t, ...(ok ? { last_contacted_at: t } : {}) };
+  if (ok && kind === 'report' && next.payment_status === 'verified' && next.report_status !== 'delivered') {     // a report email that really went out = delivered
+    next.report_status = 'delivered'; next.delivered_at = t; next.history.push({ at: t, by: 'system', action: 'Report delivered to client (by email)' });
+  }
+  await store.set(keyOf(rec.id), next);
+  if (!ok) return fail(502, 'The email was not sent: ' + detail, { submission: next, sends: await listSends(store, rec.id) });
+  const pm = await store.get('pdfmeta/' + rec.id);
+  return json({ ok: true, to, detail, submission: next, sends: await listSends(store, rec.id), pdf_link: pm ? pdfLink(pm) : null });
 }
 
 /* ---------------- settings: WhatsApp lines, payment methods, message wording ---------------- */
@@ -761,6 +832,13 @@ async function dropPdf(store, id) {
   if (m) { await store.delete('pdf/' + m.token); await store.delete('pdftok/' + m.token); await store.delete('pdfmeta/' + id); }
   return !!m;
 }
+async function renewPdfLink(store, id) {
+  const m = await store.get('pdfmeta/' + id);
+  if (!m) return null;
+  const meta = { ...m, expires_at: pdfExpiry() };
+  await store.set('pdfmeta/' + id, meta);
+  return meta;
+}
 async function handlePdf(req, store, rec) {
   const id = rec.id, t = now();
   if (req.method === 'PUT') {
@@ -785,8 +863,7 @@ async function handlePdf(req, store, rec) {
   if (req.method === 'POST') {          // renew: the same link works again for PDF_DAYS days from now
     const m = await store.get('pdfmeta/' + id);
     if (!m) return fail(404, 'No PDF has been published for this client yet');
-    const was = pdfExpired(m), meta = { ...m, expires_at: pdfExpiry() };
-    await store.set('pdfmeta/' + id, meta);
+    const was = pdfExpired(m), meta = await renewPdfLink(store, id);
     const next = { ...rec, history: [...rec.history, { at: t, by: 'admin', action: (was ? 'Expired report link renewed' : 'Report link renewed') + ' until ' + meta.expires_at.slice(0, 10) }], updated_at: t };
     await store.set(keyOf(id), next);
     return json({ pdf_link: pdfLink(meta), submission: next });

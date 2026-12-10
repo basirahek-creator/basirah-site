@@ -424,4 +424,62 @@ assert.equal((await getF(upUrl)).status, 404);
   await A('PUT', '/api/admin/docs/r-BSR-AUTO01', doc); await A('PUT', '/api/admin/submissions/BSR-AUTO01/pdf', undefined, pdfBytes);
   assert.equal((await bs.get('sub/BSR-AUTO01')).report_status, 'delivered');           // never moves backwards
 }
+
+// ---- Phase 3: send log and email ----
+{
+  const { emailHtml } = await import('../netlify/lib/core.mjs');
+  const es = memoryStore();
+  await handleSubmit(new Request('http://x/api/submissions', { method: 'POST', body: JSON.stringify({ ...good, submission_id: 'BSR-MAIL01', contact_method: 'WhatsApp', contact: '+966551234567', email: 'client@example.com' }) }), es);
+  await handleSubmit(new Request('http://x/api/submissions', { method: 'POST', body: JSON.stringify({ ...good, submission_id: 'BSR-MAIL02', contact_method: 'WhatsApp', contact: '+966551234568' }) }), es);
+  const envM = { ADMIN_PASSWORD: 'pw', EMAIL_RELAY_URL: 'https://relay.test/exec', EMAIL_RELAY_KEY: 'k1' };
+  const tk = (await (await handleAdmin(rq('POST', '/api/admin/login', { password: 'pw' }), es, envM)).json()).token;
+  const A = async (m, u, b, e = envM) => { const x = await handleAdmin(new Request('https://site.test' + u, { method: m, headers: { authorization: 'Bearer ' + tk }, body: b === undefined ? undefined : JSON.stringify(b) }), es, e); return [x.status, await x.json()]; };
+  // WhatsApp: opening it is logged as "opened", confirming as "confirmed"
+  let [c1, j1] = await A('POST', '/api/admin/submissions/BSR-MAIL01/contact', { channel: 'whatsapp', tpl: 'report', to: '966551234567', what: 'Send report link' });
+  assert.equal(c1, 200); assert.equal(j1.sends[0].status, 'opened'); assert.equal(j1.sends[0].channel, 'whatsapp'); assert.equal(j1.sends[0].recipient, '966551234567');
+  [c1, j1] = await A('POST', '/api/admin/submissions/BSR-MAIL01/contact', { channel: 'whatsapp', tpl: 'report', status: 'confirmed' });
+  assert.equal(j1.sends.length, 2); assert.equal(j1.sends.filter((x) => x.status === 'confirmed').length, 1);
+  // email: the relay gets the address, the key, plain text and branded HTML
+  const realFetch = globalThis.fetch; let seen = null;
+  globalThis.fetch = async (u, init) => { seen = { u, body: JSON.parse(init.body) }; return new Response(JSON.stringify({ ok: true, remaining: 97 }), { status: 200 }); };
+  await A('PATCH', '/api/admin/submissions/BSR-MAIL01', { payment_status: 'verified' });
+  await handleAdmin(new Request('https://site.test/api/admin/submissions/BSR-MAIL01/pdf', { method: 'PUT', headers: { authorization: 'Bearer ' + tk }, body: pdfBytes }), es, envM);
+  const meta = await es.get('pdfmeta/BSR-MAIL01'); await es.set('pdfmeta/BSR-MAIL01', { ...meta, expires_at: new Date(Date.now() + 3600000).toISOString() });
+  let [c2, j2] = await A('POST', '/api/admin/submissions/BSR-MAIL01/email', { tpl: 'report', lang: 'ar', text: '*تقريرك جاهز* ✨\nhttps://site.test/r/' + meta.token });
+  assert.equal(c2, 200); assert.equal(seen.u, 'https://relay.test/exec'); assert.equal(seen.body.key, 'k1'); assert.equal(seen.body.to, 'client@example.com');
+  assert.ok(!seen.body.text.includes('*')); assert.match(seen.body.html, /dir="rtl"/); assert.match(seen.body.html, /افتح تقريرك/);
+  assert.equal(j2.sends[0].status, 'sent'); assert.match(j2.sends[0].detail, /97/);
+  assert.equal(j2.submission.report_status, 'delivered');                                        // a report email that went out = delivered
+  assert.ok(Date.parse((await es.get('pdfmeta/BSR-MAIL01')).expires_at) > Date.now() + 13 * 86400000);   // and the link got a fresh 14 days
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: 'daily limit reached' }), { status: 200 });
+  [c2, j2] = await A('POST', '/api/admin/submissions/BSR-MAIL01/email', { tpl: 'custom', text: 'Hello' });
+  assert.equal(c2, 502); assert.match(j2.error, /daily limit/); assert.equal(j2.sends[0].status, 'failed');
+  globalThis.fetch = realFetch;
+  assert.equal((await A('POST', '/api/admin/submissions/BSR-MAIL02/email', { text: 'Hi' }))[0], 400);              // no email address
+  assert.equal((await A('POST', '/api/admin/submissions/BSR-MAIL01/email', { text: 'Hi' }, { ADMIN_PASSWORD: 'pw' }))[1].code, 'email_off');
+  assert.equal((await A('GET', '/api/admin/submissions/BSR-MAIL01'))[1].email_enabled, true);
+  assert.equal((await A('GET', '/api/admin/submissions/BSR-MAIL01'))[1].sends.length, 4);
+  await A('DELETE', '/api/admin/submissions/BSR-MAIL01');                                         // deleting a client removes their log too
+  assert.equal((await es.list('sendlog/BSR-MAIL01.')).length, 0);
+  assert.match(emailHtml('Hi *Sara*\n\nhttps://x.test/r/AbCdEfGhIjK', 'en'), /<b>Sara<\/b>[\s\S]*Open your report/);
+  assert.ok(!emailHtml('<script>x</script>', 'en').includes('<script>x'));
+}
+// ---- the Supabase store writes the log to the send_log table, and falls back when the table is missing ----
+{
+  const { spawn } = await import('node:child_process');
+  const { supabaseStore } = await import('../netlify/lib/supabase-store.mjs');
+  for (const [port, noTable] of [[54391, false], [54392, true]]) {
+    const p = spawn(process.execPath, [new URL('./mock-supabase.mjs', import.meta.url).pathname], { env: { ...process.env, PORT: String(port), ...(noTable ? { NO_SEND_LOG: '1' } : {}) }, stdio: 'ignore' });
+    try {
+      for (let i = 0; i < 50; i++) { try { await fetch('http://127.0.0.1:' + port + '/'); break; } catch { await new Promise((r) => setTimeout(r, 50)); } }
+      const ss = supabaseStore({ url: 'http://127.0.0.1:' + port, key: 'test-service-key' });
+      await handleSubmit(new Request('http://x/api/submissions', { method: 'POST', body: JSON.stringify({ ...good, submission_id: 'BSR-SUPA01' }) }), ss);
+      const tk = (await (await handleAdmin(rq('POST', '/api/admin/login', { password: 'pw' }), ss, env)).json()).token;
+      const x = await handleAdmin(new Request('http://x/api/admin/submissions/BSR-SUPA01/contact', { method: 'POST', headers: { authorization: 'Bearer ' + tk }, body: JSON.stringify({ channel: 'whatsapp', tpl: 'received' }) }), ss, env);
+      assert.equal((await x.json()).sends.length, 1);
+      assert.equal((await ss.list('sendlog/')).length, noTable ? 1 : 0);                        // in the table, or kept in kv when the table is missing
+      assert.equal((await ss.selfCheck()).send_log, !noTable);
+    } finally { p.kill(); }
+  }
+}
 console.log('all core tests passed');

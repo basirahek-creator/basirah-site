@@ -232,6 +232,34 @@ var summary = (r, withReport = /* @__PURE__ */ new Set(), withPdf = /* @__PURE__
   return { ...rest, has_report: withReport.has(r.id), has_pdf: withPdf.has(r.id), answered: answers.filter((a) => a.a && !a.a.startsWith("VOICE ANSWER")).length, voice: answers.filter((a) => a.a.startsWith("VOICE ANSWER")).length };
 };
 var valuesOf = async (store, prefix) => store.listValues ? store.listValues(prefix) : (await Promise.all((await store.list(prefix)).map((k) => store.get(k)))).filter(Boolean);
+var sendSeq = 0;
+async function logSend(store, row) {
+  const r = { created_at: now(), submission_id: row.submission_id, client_name: str(row.client_name, 200), channel: row.channel, kind: str(row.kind, 40), recipient: str(row.recipient, 200), status: row.status, detail: str(row.detail, 300) };
+  try {
+    if (store.addLog && await store.addLog(r)) return r;
+  } catch (e) {
+    console.error("send_log", e?.message || e);
+  }
+  await store.set("sendlog/" + r.submission_id + "." + Date.now().toString(36) + randomBytes(2).toString("hex"), { ...r, seq: Date.now() * 1e3 + ++sendSeq % 1e3 });
+  return r;
+}
+async function listSends(store, sid) {
+  let rows = [];
+  try {
+    if (store.listLogs) rows = await store.listLogs(sid) || [];
+  } catch {
+    rows = [];
+  }
+  const kv = await valuesOf(store, "sendlog/" + sid + ".");
+  return [...rows, ...kv].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || (b.id || b.seq || 0) - (a.id || a.seq || 0)).slice(0, 50).map(({ seq, ...x }) => x);
+}
+async function dropSends(store, sid) {
+  for (const k of await store.list("sendlog/" + sid + ".")) await store.delete(k);
+  try {
+    if (store.deleteLogs) await store.deleteLogs(sid);
+  } catch {
+  }
+}
 async function load(store, id) {
   return id ? store.get(keyOf(id)) : null;
 }
@@ -426,16 +454,20 @@ async function handleAdminInner(req, store, env, base = "/api/admin") {
     }
     const ch = { whatsapp: "WhatsApp", email: "email", copy: "copied to send elsewhere" }[b.channel];
     if (!ch) return fail(400, "Unknown channel");
+    const status = b.status === "confirmed" ? "confirmed" : "opened";
+    await logSend(store, { submission_id: id, client_name: rec.full_name, channel: b.channel, kind: str(b.tpl, 40) || "custom", recipient: str(b.to, 200), status });
+    if (status === "confirmed") return json({ submission: rec, sends: await listSends(store, id) });
     const t = now(), what = str(b.what, 80);
     const next = { ...rec, history: [...rec.history, { at: t, by: "admin", action: "Message to client (" + ch + ")" + (what ? ": " + what : "") }], last_contacted_at: t, updated_at: t, ...b.kind === "delay" ? { delay_notice_at: t, delay_notices: (rec.delay_notices || 0) + 1 } : {} };
     await store.set(keyOf(id), next);
-    return json({ submission: next });
+    return json({ submission: next, sends: await listSends(store, id) });
   }
+  if (parts[2] === "email" && m === "POST") return handleEmail(req, store, env, rec);
   if (m === "GET") {
     const d = await store.get("doc/r-" + id);
     const pm = await store.get("pdfmeta/" + id);
     const rm = await store.get("rvmeta/" + id);
-    return json({ submission: rec, report_link: d ? { id: d.id, title: d.title || "", updatedAt: d.updatedAt || 0 } : null, pdf_link: pm ? pdfLink(pm) : null, review_link: rm ? { token: rm.token, path: "/v/" + rm.token, requested_at: rm.requested_at } : null });
+    return json({ submission: rec, report_link: d ? { id: d.id, title: d.title || "", updatedAt: d.updatedAt || 0 } : null, pdf_link: pm ? pdfLink(pm) : null, sends: await listSends(store, id), email_enabled: emailOn(env), review_link: rm ? { token: rm.token, path: "/v/" + rm.token, requested_at: rm.requested_at } : null });
   }
   if (m === "DELETE") {
     if (rec.promo_code) {
@@ -448,6 +480,7 @@ async function handleAdminInner(req, store, env, base = "/api/admin") {
     await store.delete("doc/r-" + id);
     await dropPdf(store, id);
     await dropReview(store, id);
+    await dropSends(store, id);
     return json({ ok: true });
   }
   if (m === "PATCH") {
@@ -705,6 +738,60 @@ async function handleTranslate(req, env, fetchImpl = fetch) {
   }
   return json({ result });
 }
+var emailOn = (env) => !!(env.EMAIL_RELAY_URL && env.EMAIL_RELAY_KEY);
+var emailOf = (rec) => rec.email || (rec.contact_method === "Email" && EMAIL_RE.test(rec.contact || "") ? rec.contact.toLowerCase() : "");
+function emailHtml(text, lang, origin = "") {
+  const ar = lang === "ar", esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const report = (/https?:\/\/\S+\/r\/[A-Za-z0-9_-]{10,40}/.exec(text) || [])[0];
+  const body = esc(text).split(/\n{2,}/).map((p) => '<p style="margin:0 0 14px">' + p.replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#0B4F4C">$1</a>').replace(/\n/g, "<br>") + "</p>").join("");
+  const btn = report ? `<p style="margin:22px 0 8px;text-align:center"><a href="${esc(report)}" style="display:inline-block;background:#0B4F4C;color:#FEFAF3;text-decoration:none;font-weight:700;padding:13px 28px;border-radius:99px">${ar ? "\u0627\u0641\u062A\u062D \u062A\u0642\u0631\u064A\u0631\u0643" : "Open your report"}</a></p><p style="margin:0;text-align:center;color:#587571;font-size:13px">${ar ? "\u0627\u0644\u0631\u0627\u0628\u0637 \u062E\u0627\u0635 \u0628\u0643 \u0648\u064A\u0639\u0645\u0644 \u0644\u0645\u062F\u0629 14 \u064A\u0648\u0645\u0627\u064B." : "This link is private to you and works for 14 days."}</p>` : "";
+  return `<!doctype html><html lang="${ar ? "ar" : "en"}" dir="${ar ? "rtl" : "ltr"}"><body style="margin:0;background:#FEFAF3;padding:24px 12px;font:16px/1.65 Tahoma,Arial,sans-serif;color:#0B4F4C">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #DCD3C0;border-radius:18px;overflow:hidden" dir="${ar ? "rtl" : "ltr"}">
+<div style="background:#0B4F4C;color:#FEFAF3;padding:18px 24px;font-size:22px;font-weight:700">${ar ? "\u0628\u0635\u064A\u0631\u0629" : "Basirah"} <span style="color:#B8914A;font-size:14px;font-weight:400">${ar ? "\u0645\u0646 \u0625\u062D\u0633\u0627\u0646" : "by EhsanKey"}</span></div>
+<div style="padding:24px;text-align:${ar ? "right" : "left"}">${body}${btn}</div>
+<div style="border-top:3px solid #B8914A;padding:12px 24px;color:#587571;font-size:12.5px">${ar ? "\u0628\u0635\u064A\u0631\u0629 \xB7 \u062A\u0623\u0645\u0651\u0644 \u0630\u0627\u062A\u064A\u060C \u0648\u0644\u064A\u0633 \u062A\u0634\u062E\u064A\u0635\u0627\u064B." : "Basirah \xB7 Self-reflection, not diagnosis."}${origin ? ' \xB7 <a href="' + esc(origin) + '" style="color:#587571">' + esc(origin.replace(/^https?:\/\//, "")) + "</a>" : ""}</div>
+</div></body></html>`;
+}
+async function handleEmail(req, store, env, rec, fetchImpl = fetch) {
+  let b = {};
+  try {
+    b = await req.json();
+  } catch {
+    return fail(400, "Invalid JSON");
+  }
+  const to = emailOf(rec), text = str(b.text, 8e3), lang = b.lang === "ar" ? "ar" : "en", kind = str(b.tpl, 40) || "custom";
+  if (!to) return fail(400, "This client has no email address. Add one under Client first.");
+  if (!text) return fail(400, "The message is empty.");
+  if (!emailOn(env)) return fail(503, "Email sending is not set up yet. Follow email-relay/README.md, or use the Email button to send it from your own mail app.", { code: "email_off" });
+  if (/\/r\/[A-Za-z0-9_-]{10,40}/.test(text)) await renewPdfLink(store, rec.id);
+  const subject = str(b.subject, 200) || (kind === "report" ? lang === "ar" ? "\u062A\u0642\u0631\u064A\u0631\u0643 \u0645\u0646 \u0628\u0635\u064A\u0631\u0629 \u062C\u0627\u0647\u0632" : "Your Basirah report is ready" : lang === "ar" ? "\u0631\u0633\u0627\u0644\u0629 \u0645\u0646 \u0628\u0635\u064A\u0631\u0629" : "A message from Basirah");
+  const origin = new URL(req.url).origin;
+  let ok = false, detail = "";
+  try {
+    const r = await fetchImpl(env.EMAIL_RELAY_URL, {
+      method: "POST",
+      headers: { "content-type": "text/plain;charset=utf-8" },
+      redirect: "follow",
+      body: JSON.stringify({ key: env.EMAIL_RELAY_KEY, to, subject, text: text.replace(/\*([^*\n]+)\*/g, "$1"), html: emailHtml(text, lang, origin), name: env.EMAIL_FROM_NAME || (lang === "ar" ? "\u0628\u0635\u064A\u0631\u0629 \u0645\u0646 \u0625\u062D\u0633\u0627\u0646" : "Basirah by EhsanKey") })
+    });
+    const j = await r.json().catch(() => ({}));
+    ok = r.ok && j.ok === true;
+    detail = ok ? typeof j.remaining === "number" ? j.remaining + " emails left today" : "" : j.error || "HTTP " + r.status;
+  } catch (e) {
+    detail = "Could not reach the email relay: " + String(e?.message || e).slice(0, 120);
+  }
+  await logSend(store, { submission_id: rec.id, client_name: rec.full_name, channel: "email", kind, recipient: to, status: ok ? "sent" : "failed", detail });
+  const t = now(), next = { ...rec, history: [...rec.history, { at: t, by: "admin", action: ok ? "Email sent to " + to + " (" + (kind === "custom" ? "own message" : kind) + ")" : "Email to " + to + " failed: " + detail }], updated_at: t, ...ok ? { last_contacted_at: t } : {} };
+  if (ok && kind === "report" && next.payment_status === "verified" && next.report_status !== "delivered") {
+    next.report_status = "delivered";
+    next.delivered_at = t;
+    next.history.push({ at: t, by: "system", action: "Report delivered to client (by email)" });
+  }
+  await store.set(keyOf(rec.id), next);
+  if (!ok) return fail(502, "The email was not sent: " + detail, { submission: next, sends: await listSends(store, rec.id) });
+  const pm = await store.get("pdfmeta/" + rec.id);
+  return json({ ok: true, to, detail, submission: next, sends: await listSends(store, rec.id), pdf_link: pm ? pdfLink(pm) : null });
+}
 var KINDS = ["stc", "bank", "apple", "qr", "link", "other"];
 var TEMPLATE_KEYS = ["received", "payment_issue", "delay", "report", "report_file", "consult", "consult_confirm", "review"];
 var MAX_SETTINGS = 11e5;
@@ -947,6 +1034,13 @@ async function dropPdf(store, id) {
   }
   return !!m;
 }
+async function renewPdfLink(store, id) {
+  const m = await store.get("pdfmeta/" + id);
+  if (!m) return null;
+  const meta = { ...m, expires_at: pdfExpiry() };
+  await store.set("pdfmeta/" + id, meta);
+  return meta;
+}
 async function handlePdf(req, store, rec) {
   const id = rec.id, t = now();
   if (req.method === "PUT") {
@@ -975,8 +1069,7 @@ async function handlePdf(req, store, rec) {
   if (req.method === "POST") {
     const m = await store.get("pdfmeta/" + id);
     if (!m) return fail(404, "No PDF has been published for this client yet");
-    const was = pdfExpired(m), meta = { ...m, expires_at: pdfExpiry() };
-    await store.set("pdfmeta/" + id, meta);
+    const was = pdfExpired(m), meta = await renewPdfLink(store, id);
     const next = { ...rec, history: [...rec.history, { at: t, by: "admin", action: (was ? "Expired report link renewed" : "Report link renewed") + " until " + meta.expires_at.slice(0, 10) }], updated_at: t };
     await store.set(keyOf(id), next);
     return json({ pdf_link: pdfLink(meta), submission: next });
@@ -1408,7 +1501,7 @@ async function route(req, store, env) {
       error = String(e.message || e).slice(0, 200);
     }
     const ok = !!check && check.table && check.files;
-    return new Response(JSON.stringify({ ok, table: !!check?.table, files: !!check?.files, password_set: !!env.ADMIN_PASSWORD, error }), { status: ok ? 200 : 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    return new Response(JSON.stringify({ ok, table: !!check?.table, files: !!check?.files, password_set: !!env.ADMIN_PASSWORD, send_log: check?.send_log !== false, email: !!(env.EMAIL_RELAY_URL && env.EMAIL_RELAY_KEY), error }), { status: ok ? 200 : 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
   if (p === "/api/admin" || p.startsWith("/api/admin/")) return handleAdmin(req, store, env);
   if (p === "/api/submissions") return handleSubmit(req, store);
@@ -1480,6 +1573,20 @@ function supabaseStore({ url, key, bucket = "basirah", table = "kv", fetchImpl =
     async setBin(k, buf) {
       await must(await sto(objPath(k), { method: "POST", headers: { "content-type": "application/octet-stream", "x-upsert": "true" }, body: new Uint8Array(buf) }), "file write");
     },
+    // send log (table send_log). Returns false when the table is missing, so the caller keeps the entry elsewhere.
+    async addLog(row) {
+      const r = await rest("send_log", { method: "POST", headers: { "content-type": "application/json", prefer: "return=minimal" }, body: JSON.stringify([row]) });
+      if (r.ok) return true;
+      if (r.status === 404 || r.status === 400) return false;
+      await must(r, "send log write");
+    },
+    async listLogs(sid) {
+      const r = await rest("send_log?select=id,created_at,submission_id,client_name,channel,kind,recipient,status,detail&submission_id=eq." + encodeURIComponent(sid) + "&order=created_at.desc,id.desc&limit=50");
+      return r.ok ? r.json() : null;
+    },
+    async deleteLogs(sid) {
+      await rest("send_log?submission_id=eq." + encodeURIComponent(sid), { method: "DELETE", headers: { prefer: "return=minimal" } });
+    },
     // used by /api/health: proves that the table and the bucket both work
     async selfCheck() {
       const k = "health/check", t = String(Date.now());
@@ -1489,7 +1596,8 @@ function supabaseStore({ url, key, bucket = "basirah", table = "kv", fetchImpl =
       const bin = await this.getBin("upl/health-check");
       await this.delete("upl/health-check");
       await this.delete(k);
-      return { table: back && back.t === t, files: !!bin && bin.toString() === t };
+      const log = (await rest("send_log?select=id&limit=1")).ok;
+      return { table: back && back.t === t, files: !!bin && bin.toString() === t, send_log: log };
     }
   };
 }

@@ -7,7 +7,7 @@ export async function route(req, store, env) {
     let check = null, error = '';
     try { check = store.selfCheck ? await store.selfCheck() : { table: true, files: true }; } catch (e) { error = String(e.message || e).slice(0, 200); }
     const ok = !!check && check.table && check.files;
-    return new Response(JSON.stringify({ ok, table: !!check?.table, files: !!check?.files, password_set: !!env.ADMIN_PASSWORD, error }), { status: ok ? 200 : 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    return new Response(JSON.stringify({ ok, table: !!check?.table, files: !!check?.files, password_set: !!env.ADMIN_PASSWORD, send_log: check?.send_log !== false, email: !!(env.EMAIL_RELAY_URL && env.EMAIL_RELAY_KEY), error }), { status: ok ? 200 : 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
   if (p === '/api/admin' || p.startsWith('/api/admin/')) return handleAdmin(req, store, env);
   if (p === '/api/submissions') return handleSubmit(req, store);
