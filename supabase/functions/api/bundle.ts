@@ -232,6 +232,7 @@ var summary = (r, withReport = /* @__PURE__ */ new Set(), withPdf = /* @__PURE__
   return { ...rest, has_report: withReport.has(r.id), has_pdf: withPdf.has(r.id), answered: answers.filter((a) => a.a && !a.a.startsWith("VOICE ANSWER")).length, voice: answers.filter((a) => a.a.startsWith("VOICE ANSWER")).length };
 };
 var valuesOf = async (store, prefix) => store.listValues ? store.listValues(prefix) : (await Promise.all((await store.list(prefix)).map((k) => store.get(k)))).filter(Boolean);
+var sendSeq = 0;
 async function logSend(store, row) {
   const r = { created_at: now(), submission_id: row.submission_id, client_name: str(row.client_name, 200), channel: row.channel, kind: str(row.kind, 40), recipient: str(row.recipient, 200), status: row.status, detail: str(row.detail, 300) };
   try {
@@ -239,7 +240,7 @@ async function logSend(store, row) {
   } catch (e) {
     console.error("send_log", e?.message || e);
   }
-  await store.set("sendlog/" + r.submission_id + "." + Date.now().toString(36) + randomBytes(2).toString("hex"), r);
+  await store.set("sendlog/" + r.submission_id + "." + Date.now().toString(36) + randomBytes(2).toString("hex"), { ...r, seq: Date.now() * 1e3 + ++sendSeq % 1e3 });
   return r;
 }
 async function listSends(store, sid) {
@@ -250,7 +251,7 @@ async function listSends(store, sid) {
     rows = [];
   }
   const kv = await valuesOf(store, "sendlog/" + sid + ".");
-  return [...rows, ...kv].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 50);
+  return [...rows, ...kv].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || (b.id || b.seq || 0) - (a.id || a.seq || 0)).slice(0, 50).map(({ seq, ...x }) => x);
 }
 async function dropSends(store, sid) {
   for (const k of await store.list("sendlog/" + sid + ".")) await store.delete(k);
@@ -1580,7 +1581,7 @@ function supabaseStore({ url, key, bucket = "basirah", table = "kv", fetchImpl =
       await must(r, "send log write");
     },
     async listLogs(sid) {
-      const r = await rest("send_log?select=created_at,submission_id,client_name,channel,kind,recipient,status,detail&submission_id=eq." + encodeURIComponent(sid) + "&order=created_at.desc&limit=50");
+      const r = await rest("send_log?select=id,created_at,submission_id,client_name,channel,kind,recipient,status,detail&submission_id=eq." + encodeURIComponent(sid) + "&order=created_at.desc,id.desc&limit=50");
       return r.ok ? r.json() : null;
     },
     async deleteLogs(sid) {

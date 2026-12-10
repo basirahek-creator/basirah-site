@@ -1089,7 +1089,7 @@ const freeSec=s=>`<section class="sec"><h3>Payment ${payBadge(s)}</h3><div class
   ${s.was?`<p class="hint" style="margin:8px 0 0">It was SAR ${esc(s.was.price_sar)} (${esc(s.was.payment_status)}) before you marked it free. <button type="button" class="cpb" data-do="unfree">Turn back into a paid order</button></p>`:''}</div></section>`;
 async function openDrawer(id,tpl){
   st.rej=null;st.mkf=null;st.openId=id;st.detail=null;st.focused=false;drawer();
-  try{const [j]=await Promise.all([api('GET','/submissions/'+encodeURIComponent(id)),loadCfg().catch(e=>{if(e.handled)throw e})]);if(st.openId!==id)return;st.detail=j.submission;st.detail.report_link=j.report_link;st.detail.pdf_link=j.pdf_link;st.detail.review_link=j.review_link;
+  try{const [j]=await Promise.all([api('GET','/submissions/'+encodeURIComponent(id)),loadCfg().catch(e=>{if(e.handled)throw e})]);if(st.openId!==id)return;st.detail=j.submission;st.detail.report_link=j.report_link;st.detail.pdf_link=j.pdf_link;st.detail.review_link=j.review_link;st.detail.sends=j.sends||[];st.emailOn=!!j.email_enabled;
     if(tpl==='review')await ensureRv(st.detail);
     if(tpl&&DEF_TPL[tpl]){const m=mstate(st.detail);m.tpl=tpl;m.text=tplFill(tpl,m.lang,st.detail)}
     drawer();if(tpl)setTimeout(()=>{const c=$('#msc');if(c)c.scrollIntoView({block:'center'})},60)}
@@ -1097,7 +1097,7 @@ async function openDrawer(id,tpl){
 }
 function closeDrawer(){st.rej=null;st.openId=null;st.detail=null;$('#dw')?.remove();$('#dov')?.remove();document.removeEventListener('keydown',dkd);if(st.opener&&st.opener.isConnected)st.opener.focus()}
 const dkd=e=>{if(e.key==='Escape'&&!$('.cf'))closeDrawer()};
-function patchLocal(sub){const i=st.subs.findIndex(x=>x.id===sub.id);if(i>=0){const{answers,history,...rest}=sub;st.subs[i]={...st.subs[i],...rest}}if(st.detail&&st.detail.id===sub.id){sub.report_link=st.detail.report_link;sub.pdf_link=st.detail.pdf_link;st.detail=sub}}
+function patchLocal(sub){const i=st.subs.findIndex(x=>x.id===sub.id);if(i>=0){const{answers,history,...rest}=sub;st.subs[i]={...st.subs[i],...rest}}if(st.detail&&st.detail.id===sub.id){sub.report_link=st.detail.report_link;sub.pdf_link=st.detail.pdf_link;sub.sends=st.detail.sends;st.detail=sub}}
 async function patchById(id,fields,okMsg){
   const base=st.detail&&st.detail.id===id?st.detail:st.subs.find(x=>x.id===id);
   try{const j=await api('PATCH','/submissions/'+encodeURIComponent(id),{updated_at:base.updated_at,...fields});patchLocal(j.submission);toast(okMsg);return true}
@@ -1108,6 +1108,19 @@ async function act(fields,okMsg){if(st.busy)return;st.busy=true;drawer();const o
 const phoneOf=s=>s.phone!==undefined?s.phone:s.contact_method!=='Email'?normPh(s.contact):'';   // older orders have no separate phone
 const emailOf=s=>s.email!==undefined?s.email:s.contact_method==='Email'&&/@/.test(s.contact)?s.contact:'';
 const contactText=s=>[phoneOf(s)?showPh(phoneOf(s)):'',emailOf(s)].filter(Boolean).join(' · ')||s.contact;
+const SEND_ST={opened:['Opened','blue','WhatsApp or your mail app opened with the message ready'],confirmed:['Sent','green','You confirmed it was sent'],sent:['Sent','green','Sent by the server'],failed:['Failed','red','Not sent']};
+function sendsHtml(s){
+  const L=s.sends||[];if(!L.length)return '';
+  const what=k=>k==='custom'||!k?'Own message':TPL_NAMES[k]||k;
+  return `<section class="sec"><h3>Messages sent</h3><ul class="hist">${L.slice(0,12).map(x=>{const b=SEND_ST[x.status]||[x.status,'grey',''];return `<li><time>${fmtD(x.created_at)}</time><span>${x.channel==='email'?'✉️ Email':x.channel==='whatsapp'?'💬 WhatsApp':'📋 Copied'} · ${esc(what(x.kind))}${x.recipient?` · <span dir="ltr">${esc(x.channel==='whatsapp'&&/^\d+$/.test(x.recipient)?'+'+x.recipient:x.recipient)}</span>`:''} <span class="bd ${b[1]}" title="${esc(b[2])}"><i></i>${esc(b[0])}</span>${x.detail?`<span class="hint" style="display:block">${esc(x.detail)}</span>`:''}</span></li>`}).join('')}</ul></section>`;
+}
+// sends the message box text by email from your Gmail (through the relay); the result goes into "Messages sent"
+async function sendMail(s,m){
+  if(st.mailing||!m.text.trim())return;st.mailing=true;drawer();
+  try{const j=await api('POST','/submissions/'+encodeURIComponent(s.id)+'/email',{tpl:m.tpl||'custom',lang:m.lang,text:m.text});patchLocal(j.submission);st.detail.sends=j.sends;if(j.pdf_link)st.detail.pdf_link=j.pdf_link;toast('Email sent to '+j.to+' ✓')}
+  catch(err){if(err.body&&err.body.sends&&st.detail){st.detail.sends=err.body.sends;if(err.body.submission)patchLocal(err.body.submission)}if(!err.handled)toast(err.message,true)}
+  finally{st.mailing=false;drawer();renderBody()}
+}
 // the single most useful next action for this order, shown as one big button at the top of the panel
 // next working day in Saudi Arabia (Sunday to Thursday) at 7:00 pm Riyadh time (UTC+3, no daylight saving)
 function nextSlot(from=Date.now()){
@@ -1122,7 +1135,9 @@ function nextStep(s){
   else if(!s.is_free&&pay==='rejected'){t='Payment was rejected';hint='Let the client know what to fix.';btn='<button class="btn" data-do="tpl" data-v="payment_issue">Message about the payment</button>'}
   else if(rep!=='delivered'&&!s.report_link){t='Write the report';hint='The studio opens with this client’s answers beside it.';btn=`<a class="btn" href="${studioUrl(s)}" target="_blank" rel="noopener">Write report</a>`}
   else if(rep!=='delivered'&&!s.pdf_link){t='Create the private link';hint='In the studio press “Send to client”, then “Create private link”.';btn=`<a class="btn" href="${studioUrl(s)}" target="_blank" rel="noopener">Open the studio</a>`}
-  else if(rep!=='delivered'){t='Send the report';hint='WhatsApp opens with the message and link ready.';btn='<button class="btn" data-do="sendpdf">Send report on WhatsApp</button>'}
+  else if(rep!=='delivered'){const ph=phoneOf(s),em=st.emailOn&&emailOf(s);t='Send the report';
+    hint=ph?'One tap: WhatsApp opens to '+showPh(ph)+' with the message and private link ready. Just press send.':'No mobile number saved yet. Add it under Client, or send it by email.';
+    btn=`<span class="row" style="gap:8px">${ph||!em?'<button class="btn" data-do="sendpdf">Send report on WhatsApp</button>':''}${em?`<button class="btn ${ph?'o':''}" data-do="sendmailrep" ${st.mailing?'disabled':''}>${st.mailing?'<span class="sp"></span> Sending…':'Send by email'}</button>`:''}</span>`}
   else if(!s.review_at&&!s.review_requested_at){t='Ask for a review';hint='The report was delivered. Now is the best moment.';btn='<button class="btn" data-do="tpl" data-v="review">Ask for a review</button>'}
   else return `<div class="nxs2 done"><b>All done ✓</b><span class="hint">${s.review_at?'Review received.':'Review requested. Nothing else to do.'}</span></div>`;
   return `<div class="nxs2"><div><b>Next: ${t}</b><span class="hint">${hint}</span></div>${btn}</div>`;
@@ -1398,11 +1413,12 @@ function composer(s){
    ${m.tpl==='report_file'&&!blocked?`<div class="note" style="background:var(--sage);color:var(--txt)" role="status"><b>To attach the PDF:</b> 1. <button type="button" class="chip" style="padding:2px 12px" data-do="dlpdf">Download the PDF</button> 2. Press <b>Open WhatsApp</b> 3. In the chat, tap the paperclip and choose the file.</div>`:''}
    ${blocked?`<div class="note" role="status">${esc(blocked)}${m.tpl==='report'?` <a href="${studioUrl(s)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Open the studio</a>`:''}</div>`:''}
    <div class="fld" style="margin-top:10px"><label for="mph">WhatsApp number</label>${phoneField('mph',m.phone)}<span class="ph2" id="mphn">${!phoneOf(s)&&!m.phone?'No mobile number saved for this client. Type one here, or press Add under Client to save it.':hasPh?'Will open WhatsApp chat with '+showPh(normPh(m.phone)):m.phone?'This number does not look right.':''}</span></div>
-   <div class="row" style="margin-top:10px"><button class="btn" data-do="wa" ${B} ${!m.text.trim()||!hasPh||blocked?'disabled':''}>Open WhatsApp</button>${isEmail?`<button class="btn o" data-do="mail" ${B} ${!m.text.trim()||blocked?'disabled':''}>Email</button>`:''}<button class="btn o" data-do="copy" ${!m.text.trim()?'disabled':''}>Copy message</button></div>
-   <p class="hint" style="margin-top:8px">WhatsApp opens with the message ready. Check it, then press send there.</p></section>`;
+   <div class="row" style="margin-top:10px"><button class="btn" data-do="wa" ${B} ${!m.text.trim()||!hasPh||blocked?'disabled':''}>Open WhatsApp</button>${isEmail?(st.emailOn?`<button class="btn o" data-do="sendmail" ${B} ${!m.text.trim()||blocked||st.mailing?'disabled':''}>${st.mailing?'<span class="sp"></span> Sending…':'Send email'}</button>`:`<button class="btn o" data-do="mail" ${B} ${!m.text.trim()||blocked?'disabled':''} title="Opens your own email app">Email</button>`):''}<button class="btn o" data-do="copy" ${!m.text.trim()?'disabled':''}>Copy message</button></div>
+   <p class="hint" style="margin-top:8px">WhatsApp opens with the message ready. Check it, then press send there.${isEmail?(st.emailOn?' <b>Send email</b> sends it straight away from your Gmail to '+esc(emailOf(s))+'.':' Email opens your own mail app (automatic email is not set up yet).'):''}</p></section>
+   ${sendsHtml(s)}`;
 }
-async function logContact(s,channel){
-  try{const j=await api('POST','/submissions/'+encodeURIComponent(s.id)+'/contact',{channel,kind:st.mc&&st.mc.tpl==='delay'?'delay':'',what:st.mc&&st.mc.tpl&&st.mc.tpl!=='custom'?TPL_NAMES[st.mc.tpl]:'Own message'});patchLocal(j.submission);drawer()}catch(e){if(!e.handled)toast('Opened, but the note could not be saved in the activity list.',true)}
+async function logContact(s,channel,to){
+  try{const j=await api('POST','/submissions/'+encodeURIComponent(s.id)+'/contact',{channel,to:to||'',tpl:st.mc&&st.mc.tpl||'custom',kind:st.mc&&st.mc.tpl==='delay'?'delay':'',what:st.mc&&st.mc.tpl&&st.mc.tpl!=='custom'?TPL_NAMES[st.mc.tpl]:'Own message'});patchLocal(j.submission);if(st.detail&&st.detail.id===s.id)st.detail.sends=j.sends||st.detail.sends;drawer()}catch(e){if(!e.handled)toast('Opened, but the note could not be saved in the activity list.',true)}
 }
 async function ensureRv(s){if(s.review_link)return;try{const j=await api('POST','/submissions/'+encodeURIComponent(s.id)+'/review-link');s.review_link=j.review_link;s.review_requested_at=j.review_link.requested_at;patchLocal(j.submission);if(st.detail&&st.detail.id===s.id){st.detail.review_link=j.review_link;st.detail.review_requested_at=j.review_link.requested_at}}catch(e){if(!e.handled)toast(e.message,true)}}
 async function drawerAction(e){
@@ -1418,13 +1434,15 @@ async function drawerAction(e){
   else if(a==='rjno'){st.rej=null;drawer()}
   else if(a==='gother'){openDrawer(b.dataset.v)}
   else if(a==='askrc'){m.tpl='payment_issue';m.text=tplFill('payment_issue',m.lang,s);drawer();setTimeout(()=>{const c=$('#msc');if(c)c.scrollIntoView({block:'center'})},60)}
+  else if(a==='sendmail')await sendMail(s,m);
+  else if(a==='sendmailrep'){if(pdfDaysLeft(s.pdf_link)<=7&&!await renewPdf(s))return;const cur=st.detail&&st.detail.id===s.id?st.detail:s;m.tpl='report';m.text=tplFill('report',m.lang,cur);await sendMail(cur,m)}
   else if(a==='csug'){const t=nextSlot(),ca=$('#ca'),cs=$('#cs');if(!ca)return;ca.value=toLocalInput(new Date(t).toISOString());if(cs&&cs.value==='not_scheduled')cs.value='scheduled';ca.dispatchEvent(new Event('change'))}
   else if(a==='go-pay'){const p=$('#psec');if(p){p.scrollIntoView({behavior:'smooth',block:'start'});p.querySelector('#pv,button')?.focus({preventScroll:true})}}
   else if(a==='ecopen'){st.edc=s.id;drawer();$('#dw .nat')?.focus()}
   else if(a==='ecno'){st.edc=null;drawer()}
   else if(a==='lang'){m.lang=b.dataset.v;if(m.tpl&&m.tpl!=='custom')m.text=tplFill(m.tpl,m.lang,s);drawer()}
-  else if(a==='wa'){const ph=normPh(m.phone);if(!ph||!m.text.trim())return;window.open(waLink(ph,m.text),'_blank','noopener');logContact(s,'whatsapp');askDelivered(s,m.tpl)}
-  else if(a==='mail'){window.open('mailto:'+encodeURIComponent(emailOf(s)).replace('%40','@')+'?subject='+encodeURIComponent(((st.cfg&&st.cfg.business_name)||'Basirah')+(m.lang==='ar'?' – تقييمك':' – your assessment'))+'&body='+encodeURIComponent(m.text),'_self');logContact(s,'email');askDelivered(s,m.tpl)}
+  else if(a==='wa'){const ph=normPh(m.phone);if(!ph||!m.text.trim())return;window.open(waLink(ph,m.text),'_blank','noopener');logContact(s,'whatsapp',ph);askDelivered(s,m.tpl)}
+  else if(a==='mail'){window.open('mailto:'+encodeURIComponent(emailOf(s)).replace('%40','@')+'?subject='+encodeURIComponent(((st.cfg&&st.cfg.business_name)||'Basirah')+(m.lang==='ar'?' – تقييمك':' – your assessment'))+'&body='+encodeURIComponent(m.text),'_self');logContact(s,'email',emailOf(s));askDelivered(s,m.tpl,'email')}
   else if(a==='copy'){try{await navigator.clipboard.writeText(m.text);toast('Message copied');logContact(s,'copy')}catch{toast('Copy isn’t available in this browser',true)}}
   else if(a==='copylink'){try{await navigator.clipboard.writeText(location.origin+s.pdf_link.path);toast('Link copied')}catch{toast('Copy isn’t available in this browser',true)}}
   else if(a==='sendfile'){m.tpl='report_file';m.text=tplFill('report_file',m.lang,s);drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'})}
@@ -1432,17 +1450,24 @@ async function drawerAction(e){
     if(s.pdf_link){try{const r=await fetch('/api/admin/submissions/'+encodeURIComponent(s.id)+'/pdf',{headers:{Authorization:'Bearer '+st.token}});if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob()),x=document.createElement('a');x.href=u;x.download='Basirah Report - '+s.full_name.replace(/[\\\/:*?"<>|]/g,'')+'.pdf';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('PDF downloaded')}catch{toast('The PDF could not be downloaded',true)}}
     else window.open(studioUrl(s,'&dl=1'),'_blank','noopener')}
   else if(a==='renewpdf'){if(!await renewPdf(s))return;toast('Link renewed')}
-  else if(a==='sendpdf'){if(pdfDaysLeft(s.pdf_link)<=7&&!await renewPdf(s))return;m.tpl='report';m.text=tplFill('report',m.lang,s);drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(a==='sendpdf'){
+    // from the Next-step box with a saved mobile: one tap opens WhatsApp ready to send (the window opens first so the browser does not block it)
+    const ph=phoneOf(s),direct=!!b.closest('.nxs2')&&!!ph,w=direct?window.open('','_blank'):null;
+    if(pdfDaysLeft(s.pdf_link)<=7&&!await renewPdf(s)){if(w)w.close();return}
+    const cur=st.detail&&st.detail.id===s.id?st.detail:s;
+    m.tpl='report';m.text=tplFill('report',m.lang,cur);
+    if(direct&&w){m.phone=showPh(ph);try{w.opener=null}catch{}w.location.href=waLink(ph,m.text);drawer();logContact(cur,'whatsapp',ph);askDelivered(cur,'report');return}
+    drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'});if(!ph)toast('No mobile number saved. Type it in the message box, or press Add under Client.',true)}
   else if(a==='stoppdf'){if(!await confirmBox({title:'Stop sharing this report?',body:'The private link will stop working straight away. You can create a new one from the studio later.',ok:'Stop sharing',danger:true}))return;
     try{const j=await api('DELETE','/submissions/'+encodeURIComponent(s.id)+'/pdf');patchLocal(j.submission);st.detail.pdf_link=null;if(m.tpl==='report'){m.tpl='';m.text=''}drawer();toast('Link switched off')}catch(err){if(!err.handled)toast(err.message,true)}}
 }
 // gives the report link a fresh expiry period; sending a link that is expired or about to expire renews it first
 // sending the report link (or the PDF) asks once whether to mark the report as delivered
-async function askDelivered(s,tpl){
+async function askDelivered(s,tpl,channel='whatsapp'){
   if(!['report','report_file'].includes(tpl)||s.payment_status!=='verified'||s.report_status==='delivered')return;
   await new Promise(r=>setTimeout(r,600));   // let WhatsApp or the email app open first
   if(!st.detail||st.detail.id!==s.id)return;
-  if(await confirmBox({title:'Did you send the report?',body:'Mark '+s.full_name+'’s report as delivered. You can undo this under “Change status by hand”.',ok:'Yes, mark delivered',cancel:'Not yet'}))act({report_status:'delivered'},'Marked as delivered');
+  if(await confirmBox({title:'Did you send the report?',body:'Mark '+s.full_name+'’s report as delivered. You can undo this under “Change status by hand”.',ok:'Yes, mark delivered',cancel:'Not yet'})){await act({report_status:'delivered'},'Marked as delivered');try{const j=await api('POST','/submissions/'+encodeURIComponent(s.id)+'/contact',{channel,tpl,status:'confirmed'});if(st.detail&&st.detail.id===s.id){st.detail.sends=j.sends;drawer()}}catch{}}
 }
 async function renewPdf(s){try{const j=await api('POST','/submissions/'+encodeURIComponent(s.id)+'/pdf');patchLocal(j.submission);st.detail.pdf_link=j.pdf_link;drawer();return true}catch(err){if(!err.handled)toast(err.message,true);return false}}
 document.addEventListener('click',e=>{if(e.target.closest('[data-go-reviews]')){st.openId=null;st.detail=null;if(typeof closeDrawer==='function')closeDrawer();go('reviews')}});

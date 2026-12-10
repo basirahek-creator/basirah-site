@@ -216,17 +216,19 @@ const valuesOf = async (store, prefix) => (store.listValues ? store.listValues(p
    status: opened = WhatsApp or the email app was opened with the message ready (you press send there)
            confirmed = you confirmed it was sent · sent = the server sent the email · failed = the email could not be sent (detail says why) */
 const SEND_CH = ['whatsapp', 'email', 'copy'], SEND_ST = ['opened', 'confirmed', 'sent', 'failed'];
+let sendSeq = 0;
 async function logSend(store, row) {
   const r = { created_at: now(), submission_id: row.submission_id, client_name: str(row.client_name, 200), channel: row.channel, kind: str(row.kind, 40), recipient: str(row.recipient, 200), status: row.status, detail: str(row.detail, 300) };
   try { if (store.addLog && (await store.addLog(r))) return r; } catch (e) { console.error('send_log', e?.message || e); }
-  await store.set('sendlog/' + r.submission_id + '.' + Date.now().toString(36) + randomBytes(2).toString('hex'), r);
+  await store.set('sendlog/' + r.submission_id + '.' + Date.now().toString(36) + randomBytes(2).toString('hex'), { ...r, seq: Date.now() * 1000 + (++sendSeq % 1000) });
   return r;
 }
 async function listSends(store, sid) {
   let rows = [];
   try { if (store.listLogs) rows = (await store.listLogs(sid)) || []; } catch { rows = []; }
   const kv = await valuesOf(store, 'sendlog/' + sid + '.');
-  return [...rows, ...kv].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 50);
+  // newest first; two entries in the same millisecond keep the order they were written in (table id, or seq)
+  return [...rows, ...kv].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || (b.id || b.seq || 0) - (a.id || a.seq || 0)).slice(0, 50).map(({ seq, ...x }) => x);
 }
 async function dropSends(store, sid) {
   for (const k of await store.list('sendlog/' + sid + '.')) await store.delete(k);

@@ -59,7 +59,7 @@ export function supabaseStore({ url, key, bucket = 'basirah', table = 'kv', fetc
       await must(r, 'send log write');
     },
     async listLogs(sid) {
-      const r = await rest('send_log?select=created_at,submission_id,client_name,channel,kind,recipient,status,detail&submission_id=eq.' + encodeURIComponent(sid) + '&order=created_at.desc&limit=50');
+      const r = await rest('send_log?select=id,created_at,submission_id,client_name,channel,kind,recipient,status,detail&submission_id=eq.' + encodeURIComponent(sid) + '&order=created_at.desc,id.desc&limit=50');
       return r.ok ? r.json() : null;
     },
     async deleteLogs(sid) { await rest('send_log?submission_id=eq.' + encodeURIComponent(sid), { method: 'DELETE', headers: { prefer: 'return=minimal' } }); },
