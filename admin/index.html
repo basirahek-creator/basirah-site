@@ -385,6 +385,8 @@ input::placeholder,textarea::placeholder{color:var(--sub);opacity:.75}
 .nxs2{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--sage);border:1.5px solid var(--teal);border-radius:16px;padding:14px 16px;margin-bottom:14px}
 .nxs2 b{display:block;font-size:16px}.nxs2 .hint{display:block}.nxs2.done{border-color:var(--line);background:var(--card)}
 details.chg{margin-top:6px}details.chg summary{cursor:pointer}
+
+.secth{font:600 26px 'Cormorant Garamond',Georgia,serif;margin:26px 0 10px}
 </style>
 </head>
 <body>
@@ -467,25 +469,26 @@ function render(){
   app.innerHTML=`<div class="shell"><aside class="side"><div class="brand">Basirah<small>ADMIN</small></div><button class="mnb" id="mnb" aria-expanded="false" aria-controls="menu"><span class="mcur" id="mcur"></span><span class="mct" id="mct"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="menu" id="menu"><nav id="nav" aria-label="Sections"></nav><a class="nv" href="/admin/studio.html" style="text-decoration:none">${ic('doc')}<span>Feedback studio</span></a><button class="nv out" id="so">${ic('out')}<span>Sign out</span></button></div></aside><main class="main" id="main"></main></div>`;
   $('#so').onclick=()=>signOut();$('#mnb').onclick=()=>{const o=!$('.side').classList.contains('open');$('.side').classList.toggle('open',o);$('#mnb').setAttribute('aria-expanded',o)};renderNav();renderBody();
 }
-const VIEWS=[['overview','Overview','home'],['insights','Growth & revenue','chart'],['submissions','Submissions','list'],['delivery','Delivery queue','send'],['packages','Packages','box'],['promos','Promotions','tag'],['reviews','Reviews','star'],['questions','Questions','qs'],['settings','Settings','gear']];
+const VIEWS=[['overview','Today','home'],['insights','Growth & revenue','chart'],['submissions','Submissions','list'],['packages','Packages','box'],['promos','Promotions','tag'],['reviews','Reviews','star'],['questions','Questions','qs'],['settings','Settings','gear']];
 function renderNav(){
   const nav=$('#nav');if(!nav)return;const d=D();
-  const ct={submissions:d.pend.length,delivery:d.queue.length};
-  nav.innerHTML=VIEWS.map(([k,l,i])=>`<button class="nv" data-v="${k}" ${st.view===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span>${ct[k]?`<span class="ct${k==='delivery'&&d.over.length?' red':''}" title="${k==='submissions'?'Payments awaiting check':'Reports still to deliver'}">${ct[k]}</span>`:''}</button>`).join('');
+  const ct={submissions:d.pend.length,overview:d.queue.length};
+  nav.innerHTML=VIEWS.map(([k,l,i])=>`<button class="nv" data-v="${k}" ${st.view===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span>${ct[k]?`<span class="ct${k==='overview'&&d.over.length?' red':''}" title="${k==='submissions'?'Payments awaiting check':'Reports still to deliver'}">${ct[k]}</span>`:''}</button>`).join('');
   $$('[data-v]',nav).forEach(b=>b.onclick=()=>go(b.dataset.v));
-  const cur=VIEWS.find(v=>v[0]===st.view),tot=(ct.submissions||0)+(ct.delivery||0);
+  const cur=VIEWS.find(v=>v[0]===st.view),tot=(ct.submissions||0)+(ct.overview||0);
   if($('#mcur'))$('#mcur').textContent=cur?cur[1]:'Menu';if($('#mct')){$('#mct').textContent=tot||'';$('#mct').hidden=!tot}
   const sd=$('.side');if(sd){sd.classList.remove('open');$('#mnb')&&$('#mnb').setAttribute('aria-expanded','false')}
 }
-function go(v,f){st.view=v;if(v==='reviews')st.reviews=null;if(f)Object.assign(st,{q:'',fPay:'',fRep:'',fPkg:'',page:1},f);history.replaceState(null,'','#'+v);renderNav();renderBody();window.scrollTo(0,0)}
-function head(t,p,acts=''){return `<div class="hd"><div><h1>${t}</h1><p>${p}</p></div><div class="acts">${st.at?`<span class="upd">Updated ${st.at.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</span>`:''}${acts}<button class="ib" id="rf" aria-label="Refresh" title="Refresh">${st.loading?'<span class="sp"></span>':ic('refresh')}</button></div></div>${st.view==='delivery'?'':alarmHtml()}`}
+function go(v,f){if(v==='delivery')v='overview';   // the delivery queue now lives on Today
+  st.view=v;if(v==='reviews')st.reviews=null;if(f)Object.assign(st,{q:'',fPay:'',fRep:'',fPkg:'',page:1},f);history.replaceState(null,'','#'+v);renderNav();renderBody();window.scrollTo(0,0)}
+function head(t,p,acts=''){return `<div class="hd"><div><h1>${t}</h1><p>${p}</p></div><div class="acts">${st.at?`<span class="upd">Updated ${st.at.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</span>`:''}${acts}<button class="ib" id="rf" aria-label="Refresh" title="Refresh">${st.loading?'<span class="sp"></span>':ic('refresh')}</button></div></div>${alarmHtml()}`}
 function bindHead(){const r=$('#rf');if(r)r.onclick=()=>load()}
 function errBanner(){return st.error?`<div class="banner" role="alert"><span>${esc(st.error)}</span><button class="btn sm o" id="retry">Try again</button></div>`:''}
 function bindErr(){const r=$('#retry');if(r)r.onclick=()=>load()}
 function renderBody(){
   const m=$('#main');if(!m)return;
   if($('.cfgw',m)&&m.dataset.cv===st.view){bindHead();return}   // never redraw the form while someone is typing in it
-  ({overview:vOverview,submissions:vSubs,delivery:vDelivery,packages:vPackages,promos:vPromos,reviews:vReviews,insights:vInsights,questions:vQuestions,settings:vSettings}[st.view]||vOverview)(m);
+  ({overview:vOverview,submissions:vSubs,packages:vPackages,promos:vPromos,reviews:vReviews,insights:vInsights,questions:vQuestions,settings:vSettings}[st.view]||vOverview)(m);
   bindHead();bindErr();
 }
 const emptyAll=()=>`<div class="panel empty">${ic('inbox')}<h3>No submissions yet</h3><p>New assessments appear here automatically as soon as a client submits one on the website. If an order reaches you outside the website, such as during downtime or by WhatsApp, you can record it by hand.</p><button class="btn" data-add>Record manual order</button></div>`;
@@ -495,30 +498,24 @@ function bindOpen(root=document){$$('[data-open]',root).forEach(b=>b.onclick=e=>
 
 /* ============ overview ============ */
 function vOverview(m){
-  if(!st.loaded&&!st.error){m.innerHTML=head('Overview','Loading your submissions…')+`<div class="cards">${Array(6).fill('<div class="cd"><div class="sk" style="width:60%"></div><div class="sk" style="height:34px;margin-top:8px;width:40%"></div></div>').join('')}</div>`;return}
-  if(!st.loaded){m.innerHTML=head('Overview','')+errBanner();return}
+  if(!st.loaded&&!st.error){m.innerHTML=head('Today','Loading your submissions…')+`<div class="cards">${Array(6).fill('<div class="cd"><div class="sk" style="width:60%"></div><div class="sk" style="height:34px;margin-top:8px;width:40%"></div></div>').join('')}</div>`;return}
+  if(!st.loaded){m.innerHTML=head('Today','')+errBanner();return}
   const d=D(),n=st.subs.length;
   const card=(k,v,s,cls,fn)=>`<button class="cd ${cls||''}" data-go="${fn}"><span class="k">${k}</span><span class="v">${v}</span><span class="s">${s}</span></button>`;
   const needSet=st.cfg&&!st.cfg.whatsapp.length&&!st.cfg.payments.length;
-  m.innerHTML=head('Overview',n?`${n} submission${n===1?'':'s'} in total`:'Everything at a glance','<button class="btn sm" data-add>Record manual order</button>')+errBanner()+(needSet?`<div class="setup"><div><b>Finish setting up</b><span class="hint">Add your WhatsApp number and ways to pay so clients can reach you and pay you.</span></div><button class="btn sm" data-go="settings">Open settings</button></div>`:'')+
+  m.innerHTML=head('Today','What needs doing now. Totals and revenue are on Growth & revenue.','<button class="btn sm" data-add>Record manual order</button>')+errBanner()+(needSet?`<div class="setup"><div><b>Finish setting up</b><span class="hint">Add your WhatsApp number and ways to pay so clients can reach you and pay you.</span></div><button class="btn sm" data-go="settings">Open settings</button></div>`:'')+
   (n?`<div class="cards">
     ${card('Payments to check',d.pend.length,d.pend.length?'Oldest waiting '+ago(d.pend.at(-1).created_at):'All payments checked',d.pend.length?'warn':'','pay')}
     ${card('Reports to prepare',d.prep.length,'Verified, not yet ready','','prep')}
     ${card('Ready to send',d.ready.length,'Waiting to be delivered','','ready')}
-    ${card('Overdue',d.over.length,d.over.length?'Past the 24-hour delivery window':'Nothing overdue',d.over.length?'bad':'','over')}
-    ${card('Delivered',d.deliv.length,'Reports sent to clients','','deliv')}
-    ${card('Verified revenue','<span class="mn" style="font-size:30px;white-space:nowrap">'+money(d.revenue)+'</span>',d.paid.length+' verified payment'+(d.paid.length===1?'':'s'),'','rev')}
-    ${card('Free orders',d.free.length,d.free.length?money(d.freeValue)+' given as free access':'No free orders yet','','free')}
    </div>
-   <div class="two">
-    <section class="panel"><h2>Payments waiting longest</h2><p class="hint">Check the receipt, then verify or reject.</p>${
-      d.pend.length?[...d.pend].reverse().slice(0,6).map(s=>`<button class="li" data-open="${esc(s.id)}"><span class="g"><b>${esc(s.full_name)}</b><span>${esc(PK[s.package].name)} · ${money(s.price_sar)}</span></span><span class="r ${Date.now()-Date.parse(s.created_at)>DAY?'late':''}">${ago(s.created_at)}</span></button>`).join(''):'<div class="li" style="cursor:default"><span class="g"><span>No payments are waiting. Nicely done.</span></span></div>'}</section>
-    <section class="panel"><h2>Delivery deadlines</h2><p class="hint">Reports are due 24 hours after payment is verified.</p>${
-      d.queue.length?[...d.queue].sort((a,b)=>dueAt(a)-dueAt(b)).slice(0,6).map(s=>{const du=dueAt(s),late=du<Date.now();return `<button class="li" data-open="${esc(s.id)}"><span class="g"><b>${esc(s.full_name)}</b><span>${esc(REPL[s.report_status][0])} · ${esc(PK[s.package].name)}</span></span><span class="r ${late?'late':du-Date.now()<4*HOUR?'soon':''}">${late?'Overdue '+span(Date.now()-du):'Due in '+span(du-Date.now())}</span></button>`}).join(''):'<div class="li" style="cursor:default"><span class="g"><span>No reports are waiting to be delivered.</span></span></div>'}</section>
-   </div>`:emptyAll());
+       <section class="panel"><h2>Payments to check</h2><p class="hint">Check the receipt, then verify or reject.</p>${
+      d.pend.length?[...d.pend].reverse().map(s=>`<button class="li" data-open="${esc(s.id)}"><span class="g"><b>${esc(s.full_name)}</b><span>${esc(PK[s.package].name)} · ${money(s.price_sar)}</span></span><span class="r ${Date.now()-Date.parse(s.created_at)>DAY?'late':''}">${ago(s.created_at)}</span></button>`).join(''):'<div class="li" style="cursor:default"><span class="g"><span>No payments are waiting. Nicely done.</span></span></div>'}</section>
+   <div id="dqw"></div>`:emptyAll());
   $$('[data-go]').forEach(b=>b.onclick=()=>{const k=b.dataset.go;
-    ({settings:()=>go('settings'),pay:()=>go('submissions',{fPay:'pending'}),prep:()=>go('delivery'),ready:()=>go('submissions',{fPay:'verified',fRep:'ready'}),over:()=>go('delivery'),deliv:()=>go('submissions',{fRep:'delivered'}),rev:()=>go('submissions',{fPay:'paid'}),free:()=>go('submissions',{fPay:'free'})})[k]()});
+    ({settings:()=>go('settings'),pay:()=>go('submissions',{fPay:'pending'}),prep:()=>$('#dqw')?.scrollIntoView({behavior:'smooth'}),ready:()=>go('submissions',{fPay:'verified',fRep:'ready'}),over:()=>go('delivery'),deliv:()=>go('submissions',{fRep:'delivered'}),rev:()=>go('submissions',{fPay:'paid'}),free:()=>go('submissions',{fPay:'free'})})[k]()});
   bindOpen(m);bindAdd();
+  if(n)vDelivery($('#dqw',m),true);
 }
 
 /* ============ submissions ============ */
@@ -586,7 +583,7 @@ function alarmHtml(){
   const cls=a.late.length?'late':'soon';
   const parts=[a.late.length?a.late.length+' report'+(a.late.length===1?' is':'s are')+' overdue':'',a.soon.length?a.soon.length+' due within '+remPrefs().lead+' hour'+(remPrefs().lead===1?'':'s'):''].filter(Boolean).join(' · ');
   const w=a.next;const wl=dueAt(w)-Date.now();
-  return `<div class="al ${cls}" id="alarm" role="alert">${ic('clock','ic')}<span class="t">${parts}<small>Most urgent: ${esc(w.full_name)} · ${wl<0?'overdue by '+span(-wl):'due in '+span(wl)}</small></span><button class="btn sm ${cls==='late'?'':'o'}" data-go-queue>Open delivery queue</button></div>`;
+  return `<div class="al ${cls}" id="alarm" role="alert">${ic('clock','ic')}<span class="t">${parts}<small>Most urgent: ${esc(w.full_name)} · ${wl<0?'overdue by '+span(-wl):'due in '+span(wl)}</small></span><button class="btn sm ${cls==='late'?'':'o'}" data-go-queue>Show reports to deliver</button></div>`;
 }
 function updateAlarm(){
   const a=alarmInfo();document.title=(a.n?'('+a.n+') ':'')+'Basirah Admin';
@@ -608,7 +605,7 @@ function checkAlarms(){
   try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden){const nt=new Notification(title,{body,icon:'/admin/icons/icon-192.png',tag:'basirah-due'});nt.onclick=()=>{window.focus();go('delivery');nt.close()}}}catch(e){}
 }
 setInterval(checkAlarms,30000);
-document.addEventListener('click',e=>{if(e.target.closest('[data-go-queue]'))go('delivery')});
+document.addEventListener('click',e=>{if(e.target.closest('[data-go-queue]')){if(st.view!=='overview')go('overview');setTimeout(()=>$('#dqw')?.scrollIntoView({behavior:'smooth'}),50)}});
 function icsFor(list){
   const z=t=>new Date(t).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const esc2=x=>String(x).replace(/([,;\\])/g,'\\$1').replace(/\n/g,'\\n');
   const ev=list.map(s=>{const du=dueAt(s);return ['BEGIN:VEVENT','UID:'+s.id+'@basirah','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(du-30*60000),'DTEND:'+z(du),'SUMMARY:'+esc2('Send Basirah report: '+s.full_name),'DESCRIPTION:'+esc2(PK[s.package].name+' · '+contactText(s)+' · code '+s.id),
@@ -616,7 +613,8 @@ function icsFor(list){
   return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Basirah//Delivery//EN\r\nCALSCALE:GREGORIAN\r\n'+ev+'\r\nEND:VCALENDAR\r\n';
 }
 function downloadIcs(list,name){const b=new Blob([icsFor(list)],{type:'text/calendar'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
-function vDelivery(m){
+function vDelivery(m,inToday){
+  if(!inToday)return go('overview');
   if(!st.loaded&&!st.error){m.innerHTML=head('Delivery queue','Loading…')+loadingRows();return}
   if(!st.loaded){m.innerHTML=head('Delivery queue','')+errBanner();return}
   const d=D(),q=[...d.queue].sort((a,b)=>dueAt(a)-dueAt(b)),pr=remPrefs();
@@ -628,7 +626,7 @@ function vDelivery(m){
    <td data-l="Due"><b class="r ${k==='late'?'late':k==='soon'?'soon':''}">${left<0?'Overdue '+span(-left):'In '+span(left)}</b><div class="pb ${k==='ok'?'':k}" aria-hidden="true"><i style="width:${pc}%"></i></div>${sent}</td>
    <td data-l="Report">${badge(REPL,s.report_status)}</td><td data-l="Consultation">${s.consult_status?esc(CONL[s.consult_status]):'—'}</td>
    <td><div class="ra"><button class="btn sm ${s.report_status==='ready'?'':'o'}" data-next="${esc(s.id)}">${NEXT[s.report_status][0]}</button>${k!=='ok'?`<button class="btn sm ${k==='late'&&!s.delay_notice_at?'':'o'}" data-delay="${esc(s.id)}">${s.delay_notice_at?'Send another notice':'Notify of delay'}</button>`:''}<button class="ib" data-ics="${esc(s.id)}" aria-label="Add a calendar reminder for ${esc(s.full_name)}" title="Add a reminder to your phone calendar">${ic('clock')}</button></div></td></tr>`};
-  m.innerHTML=head('Delivery queue','Verified clients still waiting for their report, most urgent first.')+alarmHtml()+errBanner()+(q.length?
+  m.innerHTML='<h2 class="secth">Reports to deliver</h2><p class="hint" style="margin:-6px 0 12px">Verified clients still waiting for their report, most urgent first.</p>'+(q.length?
    `<div class="dq"><div class="cd ${late.length?'late':''}"><span class="k">Overdue</span><span class="v">${late.length}</span><span class="s">${late.length?'Tell these clients about the delay':'Nothing overdue'}</span></div><div class="cd ${soon.length?'soon':''}"><span class="k">Due within ${pr.lead} hour${pr.lead===1?'':'s'}</span><span class="v">${soon.length}</span><span class="s">Finish these next</span></div><div class="cd"><span class="k">On track</span><span class="v">${ok}</span><span class="s">More than ${pr.lead} hours left</span></div></div>
    <section class="panel rm"><div class="row"><label class="chk" style="margin:0"><input type="checkbox" id="remon" ${pr.on?'checked':''}><span><b>Alert me</b> when a report is nearly due or overdue</span></label>
     <span class="wm"><label for="remlead">Warn me</label><select id="remlead">${[1,2,3,6].map(h=>`<option value="${h}" ${pr.lead===h?'selected':''}>${h} hour${h===1?'':'s'} before</option>`).join('')}</select></span>
@@ -636,7 +634,7 @@ function vDelivery(m){
     <button class="btn sm o" id="icsall">Add all to my calendar</button></div>
     <p class="hint" style="margin-top:8px">Alerts work while Basirah Admin is open on your phone or computer (a pinned tab or the phone app is fine). For an alarm that rings even when the app is closed, use the clock button on a client, or <b>Add all to my calendar</b>, and your phone calendar will remind you 3 hours and 1 hour before each deadline.</p></section>
    <div class="panel"><div class="tw"><table><thead><tr><th>Client</th><th>Package</th><th>Payment verified</th><th>Due</th><th>Report</th><th>Consultation</th><th><span class="vh">Action</span></th></tr></thead><tbody>${q.map(row).join('')}</tbody></table></div></div>`
-   :`<div class="panel empty">${ic('send')}<h3>All caught up</h3><p>No verified clients are waiting for a report. New ones appear here once you verify their payment.</p><button class="btn o" id="topay">Review payments</button></div>`);
+   :`<div class="panel empty">${ic('send')}<h3>All caught up</h3><p>No verified clients are waiting for a report. New ones appear here once you verify their payment.</p></div>`);
   const rp=()=>({...remPrefs()});
   const ro=$('#remon');if(ro)ro.onchange=async()=>{const o=rp();o.on=ro.checked;if(o.on&&'Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}saveRem(o);try{localStorage.removeItem(ALKEY)}catch(e){}toast(o.on?(('Notification' in window&&Notification.permission==='denied')?'Alerts are on inside the app. Allow notifications in your browser to also get pop-ups.':'Alerts are on'):'Alerts are off');if(o.on&&o.sound)beep()};
   const rl=$('#remlead');if(rl)rl.onchange=()=>{const o=rp();o.lead=+rl.value;saveRem(o);try{localStorage.removeItem(ALKEY)}catch(e){}renderBody()};
@@ -737,12 +735,9 @@ const stars5=n=>`<span class="stars" aria-label="${n} out of 5">${'★'.repeat(n
 st.rvTab=st.rvTab||'responses';st.reviews=null;
 async function loadReviews(){try{const j=await api('GET','/reviews');st.reviews=j.reviews;st.rvRequested=j.requested}catch(e){if(e.handled)throw e;st.reviews=st.reviews||[]}}
 function vReviews(m){
-  m.innerHTML=head('Reviews','What clients say, and what appears on your website')+`<div class="tabs" role="group" aria-label="Reviews"><button data-rt="responses" aria-pressed="${st.rvTab==='responses'}">Client reviews</button><button data-rt="questions" aria-pressed="${st.rvTab==='questions'}">Review questions</button></div><div id="rvb"></div>`;
-  bindHead();$$('[data-rt]',m).forEach(b=>b.onclick=()=>{st.rvTab=b.dataset.rt;vReviews($('#main'))});
+  m.innerHTML=head('Reviews','What clients say, and what appears on your website. To change the review questions, open Questions → Review questions.')+`<div id="rvb"></div>`;
+  bindHead();
   const box=$('#rvb',m);
-  if(st.rvTab==='questions'){
-    if(!st.cfgDraft){box.innerHTML='<div class="panel" aria-busy="true" style="padding:20px"><div class="sk" style="width:40%"></div></div>';loadCfg().then(()=>{if(st.view==='reviews')vReviews($('#main'))}).catch(()=>{});return}
-    return rvQuestions(m,box)}
   if(st.reviews===null){box.innerHTML=loadingRows();loadReviews().then(()=>{if(st.view==='reviews')vReviews($('#main'))}).catch(()=>{});return}
   m.dataset.cv='reviews';
   const R=st.reviews,n=R.length,avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
@@ -777,7 +772,7 @@ function vReviews(m){
     if(b.dataset.open)openDrawer(b.dataset.open)};
 }
 function rvQuestions(m,box){
-  m.dataset.cv='reviews';
+  m.dataset.cv=st.view;
   const d=st.cfgDraft,custom=!!d.review_questions,list=d.review_questions||RQDEF.map(q=>({...q,hidden:false}));
   const own=()=>{const c=st.cfgDraft;if(!c.review_questions)c.review_questions=RQDEF.map(q=>({...q,hidden:false}));return c.review_questions};
   const TY={stars:'Star rating (1 to 5)',scale:'Score from 0 to 10',text:'Written answer'};
@@ -792,7 +787,7 @@ function rvQuestions(m,box){
    <div class="qlist">${rows}</div>
    <div class="addrow" style="margin-top:14px"><button class="btn o" id="radd">+ Add a question</button><button class="btn sm o" id="rreset" ${custom?'':'disabled'}>Go back to the standard questions</button></div></div></div>
    <div class="savebar" id="sbar" ${st.cfgDirty?'':'hidden'}><span>You have unsaved changes</span><button class="btn o" id="cdisc">Discard</button><button class="btn" id="csave">Save changes</button></div>`;
-  const re=()=>vReviews($('#main'));
+  const re=()=>vQuestions($('#main'));
   box.oninput=e=>{const t=e.target,r=t.closest('[data-ri]');if(!r||!t.dataset.rf||['type','required'].includes(t.dataset.rf))return;own()[+r.dataset.ri][t.dataset.rf]=t.value;markDirty()};
   box.onchange=e=>{const t=e.target;if(t.id==='rvname'){st.cfgDraft.review_name=t.value;markDirty();return}const r=t.closest('[data-ri]');if(!r||!['type','required'].includes(t.dataset.rf))return;const q=own()[+r.dataset.ri];if(t.dataset.rf==='required')q.required=t.value==='1';else q.type=t.value;markDirty();re()};
   box.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
@@ -1558,9 +1553,12 @@ const ORIG_QS=[["اكتب يوم وشهر ميلادك، وماذا يعني ل�
 const origList=()=>ORIG_QS.map((q,i)=>({id:'q'+String(i+1).padStart(2,'0'),ar:q[0],en:q[1],required:true,hidden:false}));
 const sameAsOrig=l=>{const o=origList();return l.length===o.length&&l.every((q,i)=>q.id===o[i].id&&q.en===o[i].en&&q.ar===o[i].ar&&q.required&&!q.hidden)};
 function vQuestions(m){
-  m.innerHTML=head('Questions','Change the order and wording, and decide which answers are required')+(st.cfgDraft?'':'<div class="panel" aria-busy="true" style="padding:20px"><div class="sk" style="width:40%"></div><div class="sk" style="margin-top:12px"></div></div>');
-  bindHead();
+  st.qTab=st.qTab||'assess';
+  const tabs=`<div class="tabs" role="group" aria-label="Which questions"><button data-qt="assess" aria-pressed="${st.qTab==='assess'}">Assessment questions</button><button data-qt="review" aria-pressed="${st.qTab==='review'}">Review questions</button></div>`;
+  m.innerHTML=head('Questions',st.qTab==='review'?'The questions clients answer when they review you':'Change the order and wording, and decide which answers are required')+tabs+(st.cfgDraft?'':'<div class="panel" aria-busy="true" style="padding:20px"><div class="sk" style="width:40%"></div><div class="sk" style="margin-top:12px"></div></div>');
+  bindHead();$$('[data-qt]',m).forEach(b=>b.onclick=()=>{st.qTab=b.dataset.qt;delete m.dataset.cv;vQuestions($('#main'))});
   if(!st.cfgDraft){loadCfg().then(()=>{if(st.view==='questions')vQuestions($('#main'))}).catch(()=>{});return}
+  if(st.qTab==='review'){m.insertAdjacentHTML('beforeend','<div id="rvb"></div>');return rvQuestions(m,$('#rvb',m))}
   const d=st.cfgDraft,custom=!!d.questions,list=d.questions||origList();m.dataset.cv='questions';
   const own=()=>{const c=st.cfgDraft;if(!c.questions)c.questions=origList();return c.questions};   // always the current draft, never a stale copy
   const vis=list.filter(q=>!q.hidden).length,req=list.filter(q=>!q.hidden&&q.required).length;
@@ -1605,7 +1603,7 @@ window.addEventListener('beforeunload',e=>{if(st.cfgDirty){e.preventDefault();e.
 /* ============ start ============ */
 window.name='basirah-admin';   // lets the studio send you back to this same tab
 {const qp=new URLSearchParams(location.search);if(/^BSR-[A-Z0-9]{4,10}$/.test(qp.get('open')||'')){st.pendingOpen={id:qp.get('open'),tpl:qp.get('tpl')||''};history.replaceState(null,'',location.pathname+location.hash)}}
-const h=location.hash.slice(1);if(['overview','submissions','delivery','packages','promos','questions','settings'].includes(h))st.view=h;
+const h=location.hash.slice(1);if(['overview','submissions','packages','promos','questions','settings','insights','reviews'].includes(h))st.view=h;else if(h==='delivery')st.view='overview';
 render();if(st.token){load();loadCfg().then(()=>{if(st.view==='overview')renderBody()}).catch(()=>{})}
 setInterval(()=>{if(st.token&&!document.hidden&&!st.busy)load(true)},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&st.token){load(true);refreshReport()}});
