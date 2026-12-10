@@ -1100,6 +1100,7 @@ async function openDrawer(id,tpl){
   try{const [j]=await Promise.all([api('GET','/submissions/'+encodeURIComponent(id)),loadCfg().catch(e=>{if(e.handled)throw e})]);if(st.openId!==id)return;st.detail=j.submission;st.detail.report_link=j.report_link;st.detail.pdf_link=j.pdf_link;st.detail.review_link=j.review_link;st.detail.sends=j.sends||[];st.emailOn=!!j.email_enabled;
     if(tpl==='review')await ensureRv(st.detail);
     if(tpl&&DEF_TPL[tpl]){const m=mstate(st.detail);m.tpl=tpl;m.text=tplFill(tpl,m.lang,st.detail)}
+    if(tpl==='report_file')prefetchPdf(st.detail);
     drawer();if(tpl)setTimeout(()=>{const c=$('#msc');if(c)c.scrollIntoView({block:'center'})},60)}
   catch(e){if(e.handled)return;if(st.openId===id){st.detail={error:e.message};drawer()}}
 }
@@ -1120,7 +1121,7 @@ const SEND_ST={opened:['Opened','blue','WhatsApp or your mail app opened with th
 function sendsHtml(s){
   const L=s.sends||[];if(!L.length)return '';
   const what=k=>k==='custom'||!k?'Own message':TPL_NAMES[k]||k;
-  return `<section class="sec"><h3>Messages sent</h3><ul class="hist">${L.slice(0,12).map(x=>{const b=SEND_ST[x.status]||[x.status,'grey',''];return `<li><time>${fmtD(x.created_at)}</time><span>${x.channel==='email'?'✉️ Email':x.channel==='whatsapp'?'💬 WhatsApp':'📋 Copied'} · ${esc(what(x.kind))}${x.recipient?` · <span dir="ltr">${esc(x.channel==='whatsapp'&&/^\d+$/.test(x.recipient)?'+'+x.recipient:x.recipient)}</span>`:''} <span class="bd ${b[1]}" title="${esc(b[2])}"><i></i>${esc(b[0])}</span>${x.detail?`<span class="hint" style="display:block">${esc(x.detail)}</span>`:''}</span></li>`}).join('')}</ul></section>`;
+  return `<section class="sec"><h3>Messages sent</h3><ul class="hist">${L.slice(0,12).map(x=>{const b=SEND_ST[x.status]||[x.status,'grey',''];return `<li><time>${fmtD(x.created_at)}</time><span>${x.channel==='email'?'✉️ Email':x.channel==='whatsapp'?'💬 WhatsApp':x.channel==='share'?'📎 PDF shared':'📋 Copied'} · ${esc(what(x.kind))}${x.recipient?` · <span dir="ltr">${esc(x.channel==='whatsapp'&&/^\d+$/.test(x.recipient)?'+'+x.recipient:x.recipient)}</span>`:''} <span class="bd ${b[1]}" title="${esc(b[2])}"><i></i>${esc(b[0])}</span>${x.detail?`<span class="hint" style="display:block">${esc(x.detail)}</span>`:''}</span></li>`}).join('')}</ul></section>`;
 }
 // sends the message box text by email from your Gmail (through the relay); the result goes into "Messages sent"
 async function sendMail(s,m){
@@ -1272,6 +1273,15 @@ window.addEventListener('message',async e=>{
 // any "write / edit report" link in the admin opens the writer here (Ctrl/⌘-click still opens a new tab)
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="/admin/studio.html?sid="]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;
   const q=new URLSearchParams(a.getAttribute('href').split('?')[1]);if(q.get('dl'))return;e.preventDefault();openStudio(q.get('sid'))},true);
+/* ---- share the PDF file itself (phone share sheet / Windows and Mac share) ---- */
+const canShareFiles=()=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File(['x'],'a.pdf',{type:'application/pdf'})]}))}catch{return false}};
+const pdfVer=s=>s.pdf_link?[s.pdf_link.token,s.pdf_link.at,s.pdf_link.size].join('|'):'';
+const pdfCached=s=>st.pdfF&&s.pdf_link&&st.pdfF.id===s.id&&st.pdfF.v===pdfVer(s)?st.pdfF.file:null;
+async function prefetchPdf(s){
+  if(!s||!s.pdf_link||!canShareFiles())return null;const hit=pdfCached(s);if(hit)return hit;
+  try{const r=await fetch('/api/admin/submissions/'+encodeURIComponent(s.id)+'/pdf',{headers:{Authorization:'Bearer '+st.token}});if(!r.ok)return null;
+    const file=new File([await r.blob()],('Basirah Report - '+(s.full_name||s.id)).replace(/[\\\/:*?"<>|]/g,'').slice(0,80)+'.pdf',{type:'application/pdf'});
+    st.pdfF={id:s.id,v:pdfVer(s),file};return file}catch{return null}}
 const viaOf=s=>s.contact_method==='Email'?'email':'whatsapp';   // how the client wants the report
 const studioUrl=(s,extra='')=>'/admin/studio.html?sid='+encodeURIComponent(s.id)+extra;
 const pdfDaysLeft=l=>l&&l.expires_at?Math.ceil((Date.parse(l.expires_at)-Date.now())/86400000):99;
@@ -1450,7 +1460,7 @@ function composer(s){
    <div class="mtop"><span class="hint">Language of the message</span><span class="seg" role="group" aria-label="Message language"><button type="button" data-do="lang" data-v="en" aria-pressed="${m.lang==='en'}">English</button><button type="button" data-do="lang" data-v="ar" aria-pressed="${m.lang==='ar'}">العربية</button></span></div>
    ${m.tpl==='delay'?`<div class="fld" style="margin:10px 0 0"><label for="dlh">New delivery time promised to the client</label><select id="dlh">${[[3,'Within 3 hours'],[6,'Within 6 hours'],[12,'Within 12 hours'],[24,'Within 24 hours'],[48,'Within 48 hours']].map(([h,l])=>`<option value="${h}" ${st.delayH===h?'selected':''}>${l}</option>`).join('')}</select><span class="ph2">Choose a time you can really keep. The message is updated for you.</span></div>`:''}
    <textarea id="mt" dir="auto" aria-label="Message" placeholder="Choose a message type above, or write your own here.">${esc(m.text)}</textarea>
-   ${m.tpl==='report_file'&&!blocked?`<div class="note" style="background:var(--sage);color:var(--txt)" role="status"><b>To attach the PDF:</b> 1. <button type="button" class="chip" style="padding:2px 12px" data-do="dlpdf">Download the PDF</button> 2. Press <b>Open WhatsApp</b> 3. In the chat, tap the paperclip and choose the file.</div>`:''}
+   ${m.tpl==='report_file'&&!blocked?(canShareFiles()&&s.pdf_link?`<div class="note" style="background:var(--sage);color:var(--txt)" role="status"><div class="row" style="gap:10px;align-items:center"><button type="button" class="btn" data-do="sharepdf">📎 Share PDF to WhatsApp…</button><span>Your share menu opens with the PDF <b>already attached</b> and this message. Pick <b>WhatsApp</b>, then ${esc((s.full_name||'').split(' ')[0]||'the client')}’s chat, and send.</span></div><p class="hint" style="margin:8px 0 0">Or by hand: <button type="button" class="chip" style="padding:2px 12px" data-do="dlpdf">Download the PDF</button>, press <b>Open WhatsApp</b>, then tap the paperclip in the chat.</p></div>`:`<div class="note" style="background:var(--sage);color:var(--txt)" role="status"><b>To attach the PDF:</b> 1. <button type="button" class="chip" style="padding:2px 12px" data-do="dlpdf">Download the PDF</button> 2. Press <b>Open WhatsApp</b> 3. In the chat, tap the paperclip and choose the file.</div>`):''}
    ${blocked?`<div class="note" role="status">${esc(blocked)}${m.tpl==='report'?` <a href="${studioUrl(s)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Open the report</a>`:''}</div>`:''}
    <div class="fld" style="margin-top:10px"><label for="mph">WhatsApp number</label>${phoneField('mph',m.phone)}<span class="ph2" id="mphn">${!phoneOf(s)&&!m.phone?'No mobile number saved for this client. Type one here, or press Add under Client to save it.':hasPh?'Will open WhatsApp chat with '+showPh(normPh(m.phone)):m.phone?'This number does not look right.':''}</span></div>
    <div class="row" style="margin-top:10px"><button class="btn" data-do="wa" ${B} ${!m.text.trim()||!hasPh||blocked?'disabled':''}>Open WhatsApp</button>${isEmail?(st.emailOn?`<button class="btn o" data-do="sendmail" ${B} ${!m.text.trim()||blocked||st.mailing?'disabled':''}>${st.mailing?'<span class="sp"></span> Sending…':'Send email'}</button>`:`<button class="btn o" data-do="mail" ${B} ${!m.text.trim()||blocked?'disabled':''} title="Opens your own email app">Email</button>`):''}<button class="btn o" data-do="copy" ${!m.text.trim()?'disabled':''}>Copy message</button></div>
@@ -1485,10 +1495,16 @@ async function drawerAction(e){
   else if(a==='mail'){window.open('mailto:'+encodeURIComponent(emailOf(s)).replace('%40','@')+'?subject='+encodeURIComponent(((st.cfg&&st.cfg.business_name)||'Basirah')+(m.lang==='ar'?' – تقييمك':' – your assessment'))+'&body='+encodeURIComponent(m.text),'_self');logContact(s,'email',emailOf(s));askDelivered(s,m.tpl,'email')}
   else if(a==='copy'){try{await navigator.clipboard.writeText(m.text);toast('Message copied');logContact(s,'copy')}catch{toast('Copy isn’t available in this browser',true)}}
   else if(a==='copylink'){try{await navigator.clipboard.writeText(location.origin+s.pdf_link.path);toast('Link copied')}catch{toast('Copy isn’t available in this browser',true)}}
-  else if(a==='sendfile'){m.tpl='report_file';m.text=tplFill('report_file',m.lang,s);drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(a==='sendfile'){m.tpl='report_file';m.text=tplFill('report_file',m.lang,s);prefetchPdf(s);drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'})}
   else if(a==='dlpdf'){
     if(s.pdf_link){try{const r=await fetch('/api/admin/submissions/'+encodeURIComponent(s.id)+'/pdf',{headers:{Authorization:'Bearer '+st.token}});if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob()),x=document.createElement('a');x.href=u;x.download='Basirah Report - '+s.full_name.replace(/[\\\/:*?"<>|]/g,'')+'.pdf';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('PDF downloaded')}catch{toast('The PDF could not be downloaded',true)}}
     else window.open(studioUrl(s,'&dl=1'),'_blank','noopener')}
+  else if(a==='sharepdf'){
+    // share sheets need the file at the moment of the tap, so it is fetched ahead (see prefetchPdf); if not ready yet, fetch and try
+    let f=pdfCached(s);
+    if(!f){b.disabled=true;f=await prefetchPdf(s);b.disabled=false;if(!f){toast('The PDF could not be loaded. Use Download the PDF instead.',true);return}}
+    try{await navigator.share({files:[f],text:m.text||undefined});logContact(s,'share','');askDelivered(s,'report_file','share')}
+    catch(err){if(err&&err.name==='AbortError')return;if(err&&err.name==='NotAllowedError'){toast('Tap “Share PDF” once more. The file is ready now.');return}toast('Sharing is not available here. Use Download the PDF instead.',true)}}
   else if(a==='renewpdf'){if(!await renewPdf(s))return;toast('Link renewed')}
   else if(a==='sendpdf'){
     // from the Next-step box with a saved mobile: one tap opens WhatsApp ready to send (the window opens first so the browser does not block it)
