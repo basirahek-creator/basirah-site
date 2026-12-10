@@ -220,6 +220,10 @@ details>summary::after{content:"+";color:var(--gold);font-size:22px}
 details[open]>summary::after{content:"–"}
 .hist{list-style:none;padding:0;display:grid;gap:8px;font-size:14.5px}
 .hist li{display:flex;gap:12px}.hist time{color:var(--sub);white-space:nowrap;font-size:13.5px;min-width:130px}
+.stu{position:fixed;inset:0;z-index:55;background:var(--cream);display:flex;flex-direction:column;animation:fo .15s}
+.stu-t{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+.stu-t b{font:600 20px 'Cormorant Garamond',serif;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu iframe{flex:1;width:100%;border:0;background:var(--cream)}
 .cf{position:fixed;inset:0;z-index:60;background:rgba(6,47,45,.55);display:grid;place-items:center;padding:20px;animation:fo .15s}
 .cfb{background:var(--card);border-radius:20px;padding:26px;max-width:440px;width:100%;box-shadow:var(--sh2)}
 .cfb h3{font-size:27px;margin-bottom:8px}.cfb p{color:var(--sub)}
@@ -1100,7 +1104,7 @@ async function openDrawer(id,tpl){
   catch(e){if(e.handled)return;if(st.openId===id){st.detail={error:e.message};drawer()}}
 }
 function closeDrawer(){st.rej=null;st.openId=null;st.detail=null;$('#dw')?.remove();$('#dov')?.remove();document.removeEventListener('keydown',dkd);if(st.opener&&st.opener.isConnected)st.opener.focus()}
-const dkd=e=>{if(e.key==='Escape'&&!$('.cf'))closeDrawer()};
+const dkd=e=>{if(e.key==='Escape'&&!$('.cf')&&!$('#stu'))closeDrawer()};
 function patchLocal(sub){const i=st.subs.findIndex(x=>x.id===sub.id);if(i>=0){const{answers,history,...rest}=sub;st.subs[i]={...st.subs[i],...rest}}if(st.detail&&st.detail.id===sub.id){sub.report_link=st.detail.report_link;sub.pdf_link=st.detail.pdf_link;sub.sends=st.detail.sends;st.detail=sub}}
 async function patchById(id,fields,okMsg){
   const base=st.detail&&st.detail.id===id?st.detail:st.subs.find(x=>x.id===id);
@@ -1137,8 +1141,8 @@ function nextStep(s){
   const pay=s.payment_status,rep=s.report_status;let t='',hint='',btn='';
   if(!s.is_free&&pay==='pending'){t='Check the payment';hint='Compare the receipt with your bank, then verify or reject.';btn='<button class="btn" data-do="go-pay">Check payment</button>'}
   else if(!s.is_free&&pay==='rejected'){t='Payment was rejected';hint='Let the client know what to fix.';btn='<button class="btn" data-do="tpl" data-v="payment_issue">Message about the payment</button>'}
-  else if(rep!=='delivered'&&!s.report_link){t='Write the report';hint='The studio opens with this client’s answers beside it.';btn=`<a class="btn" href="${studioUrl(s)}" target="_blank" rel="noopener">Write report</a>`}
-  else if(rep!=='delivered'&&!s.pdf_link){t='Create the private link';hint='In the studio press “Send to client”, then “Create private link”.';btn=`<a class="btn" href="${studioUrl(s)}" target="_blank" rel="noopener">Open the studio</a>`}
+  else if(rep!=='delivered'&&!s.report_link){t='Write the report';hint='It opens right here with the answers beside it. When you are done, press “Finish & send”.';btn=`<a class="btn" href="${studioUrl(s)}">Write report</a>`}
+  else if(rep!=='delivered'&&!s.pdf_link){t='Finish and send';hint='Open the report and press “Finish & send”. It makes the PDF, the private link and the message in one go.';btn=`<a class="btn" href="${studioUrl(s)}">Open the report</a>`}
   else if(rep!=='delivered'){const ph=phoneOf(s),em=st.emailOn&&emailOf(s),byEm=!!em&&(viaOf(s)==='email'||!ph);t='Send the report';
     hint=byEm?'The client asked for email. One tap sends it to '+emailOf(s)+' with the private link.':ph?'One tap: WhatsApp opens to '+showPh(ph)+' with the message and private link ready. Just press send.':'No mobile number saved yet. Add it under Client, or send it by email.';
     const waB=ph||!em?`<button class="btn ${byEm?'o':''}" data-do="sendpdf">Send report on WhatsApp</button>`:'',emB=em?`<button class="btn ${byEm?'':'o'}" data-do="sendmailrep" ${st.mailing?'disabled':''}>${st.mailing?'<span class="sp"></span> Sending…':'Send by email'}</button>`:'';
@@ -1238,6 +1242,36 @@ function drawer(){
 const SKIPPED='SKIPPED BY CLIENT',VOICEP='VOICE ANSWER - tap to listen: ';
 const voiceUrl=a=>a.a.startsWith(VOICEP)?safeUrl(a.a.slice(VOICEP.length)):'';
 function qaHtml(a){const v=voiceUrl(a);return `<div class="qa"><b>${a.n}. ${esc(a.q)}</b>${v?`<span class="bd blue"><i></i>Voice answer</span><audio controls preload="none" src="${esc(v)}"></audio>`:a.a===SKIPPED?'<span class="bd grey"><i></i>Skipped by client</span>':`<p dir="auto">${esc(a.a)||'—'}</p>`}</div>`}
+/* ---- the report writer opens over the client page, in the same tab ---- */
+function openStudio(sid,extra=''){
+  if($('#stu'))return;const s=st.detail&&st.detail.id===sid?st.detail:st.subs.find(x=>x.id===sid)||{id:sid,full_name:''};
+  const first=(s.full_name||'').trim().split(/\s+/)[0]||'the client',prev=document.activeElement;
+  const o=document.createElement('div');o.id='stu';o.className='stu';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Report for '+(s.full_name||sid));
+  o.innerHTML=`<div class="stu-t"><button type="button" class="btn sm o" id="stux">← Back to ${esc(first)}</button><b>Report for ${esc(s.full_name||sid)}</b><span class="hint" id="stus" role="status"></span></div><iframe title="Report writer" src="${esc(studioUrl({id:sid},'&embed=1'+extra))}"></iframe>`;
+  document.body.appendChild(o);st.stuPrev=prev;$('#stux').focus();
+  $('#stux').onclick=()=>closeStudio(true);
+  o.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('.cf')){e.stopPropagation();closeStudio(true)}});
+}
+// ask the writer to save first (it answers "closed"); close anyway after a few seconds
+function closeStudio(save){const o=$('#stu');if(!o)return;const f=$('iframe',o);
+  if(save&&f&&f.contentWindow&&!o.dataset.closing){o.dataset.closing='1';$('#stus').textContent='Saving…';try{f.contentWindow.postMessage({basirah:'admin',type:'save-close'},location.origin)}catch{}st.stuT=setTimeout(()=>closeStudio(false),6000);return}
+  clearTimeout(st.stuT);o.remove();const p=st.stuPrev;st.stuPrev=null;if(st.openId)openDrawer(st.openId).then(()=>{if(p&&p.isConnected)p.focus()});else if(p&&p.isConnected)p.focus()}
+window.addEventListener('message',async e=>{
+  const d=e.data;if(e.origin!==location.origin||!d||d.basirah!=='studio')return;
+  if(d.type==='closed'){closeStudio(false);return}
+  if(d.type==='message'){clearTimeout(st.stuT);$('#stu')?.remove();await openDrawer(d.sid,d.tpl==='report_file'?'report_file':'report');return}
+  if(d.type!=='published')return;
+  clearTimeout(st.stuT);$('#stu')?.remove();st.stuPrev=null;
+  await openDrawer(d.sid);const s=st.detail;if(!s||s.id!==d.sid)return;
+  const first=(s.full_name||'').trim().split(/\s+/)[0];
+  const em=$('#dw .nxs2 [data-do=sendmailrep]'),wa=$('#dw .nxs2 [data-do=sendpdf]'),pick=viaOf(s)==='email'&&em?em:wa||em;
+  if(!pick){toast(s.is_free||s.payment_status==='verified'?'Report saved. The private link is ready.':'Report saved. Verify the payment, then send it.');if(s.is_free||s.payment_status==='verified')openDrawer(s.id,'report');return}
+  const byEm=pick===em;
+  if(await confirmBox({title:'The report is ready ✓',body:byEm?'Send it to '+first+' by email now ('+emailOf(s)+')? It includes the private link.':'Send it to '+first+' on WhatsApp now? WhatsApp opens with the message and private link ready. You just press send.',ok:byEm?'Send by email':'Open WhatsApp',cancel:'Later'}))pick.click();
+});
+// any "write / edit report" link in the admin opens the writer here (Ctrl/⌘-click still opens a new tab)
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="/admin/studio.html?sid="]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;
+  const q=new URLSearchParams(a.getAttribute('href').split('?')[1]);if(q.get('dl'))return;e.preventDefault();openStudio(q.get('sid'))},true);
 const viaOf=s=>s.contact_method==='Email'?'email':'whatsapp';   // how the client wants the report
 const studioUrl=(s,extra='')=>'/admin/studio.html?sid='+encodeURIComponent(s.id)+extra;
 const pdfDaysLeft=l=>l&&l.expires_at?Math.ceil((Date.parse(l.expires_at)-Date.now())/86400000):99;
@@ -1245,13 +1279,13 @@ function pdfBlock(s){
   const l=s.pdf_link,dl=pdfDaysLeft(l),dead=l&&(l.expired||dl<=0);
   return l?`${dead?`<div class="note" role="alert"><b>This link has expired.</b> The client sees a page asking them to message you for a new one. Press <b>Renew link</b>, or just send it again (sending renews it).</div>`:''}<div class="note" style="background:var(--greenbg);color:var(--green)" role="status"><b>PDF shared by private link</b> · updated ${fmtD(l.at)}${l.expires_at&&!dead?` · works until ${fmtD(l.expires_at)}`:''}<br>${l.downloaded_at?'Client downloaded it '+fmtD(l.downloaded_at):l.opened_at?'Client opened the link '+fmtD(l.opened_at)+(l.opens>1?' ('+l.opens+' times)':''):'Not opened by the client yet'}</div>
    <div class="row" style="margin-bottom:12px"><button class="btn sm" data-do="sendpdf">Send link on WhatsApp</button><button class="btn sm o" data-do="sendfile">Send PDF as attachment</button><button class="btn sm o" data-do="copylink">Copy link</button>${dead||dl<=7?'<button class="btn sm o" data-do="renewpdf">Renew link</button>':''}<button class="btn sm dgo" data-do="stoppdf">Stop sharing</button></div>`
-  :`<p class="hint" style="margin-bottom:8px">To send the PDF, open the studio and press “Send to client”, or send it as an attachment.</p>${s.report_link?`<div class="row" style="margin-bottom:12px"><button class="btn sm o" data-do="sendfile">Send PDF as attachment</button></div>`:''}`;
+  :`<p class="hint" style="margin-bottom:8px">To send it, open the report and press “Finish & send”, or send the PDF as an attachment.</p>${s.report_link?`<div class="row" style="margin-bottom:12px"><button class="btn sm o" data-do="sendfile">Send PDF as attachment</button></div>`:''}`;
 }
 function reportBlock(s){
   const l=s.report_link;
   return l?`<p style="margin-bottom:8px"><span class="bd green"><i></i>Feedback report drafted</span> <span class="hint">saved ${fmtD(l.updatedAt)}</span></p>
    <div class="row" style="margin-bottom:12px"><a class="btn sm" href="${studioUrl(s)}" target="_blank" rel="noopener">Edit feedback report</a><a class="btn sm o" href="${studioUrl(s,'&dl=1')}" target="_blank" rel="noopener">Download PDF</a></div>${pdfBlock(s)}`
-  :`<p class="hint" style="margin-bottom:8px">No feedback report yet. The studio opens with this client’s name and answers beside it.</p>
+  :`<p class="hint" style="margin-bottom:8px">No feedback report yet. It opens right here with this client’s name and answers beside it.</p>
    <div class="row" style="margin-bottom:12px"><a class="btn sm" href="${studioUrl(s)}" target="_blank" rel="noopener">Write feedback report</a></div>`;
 }
 async function refreshReport(){
@@ -1400,7 +1434,7 @@ function tplVars(s,lang){
   return{name:(s.full_name||'').trim().split(/\s+/)[0],business:(st.cfg&&st.cfg.business_name)||'Basirah',code:s.id,link:s.pdf_link?location.origin+s.pdf_link.path:'',site:location.origin+'/s',review:s.review_link?location.origin+s.review_link.path:'',date:d,newdue:newDue(lang),reason:s.reject_reason?(lang==='ar'?'\nالسبب: ':'\nReason: ')+s.reject_reason:''};
 }
 const tplFill=(key,lang,s)=>{if(key==='received'&&s.is_free)key='received_free';const v=tplVars(s,lang);v.site=location.origin+'/s?m='+key+'&l='+lang+'&v=2';return tplEffective(key,lang).replace(/\{(\w+)\}/g,(_,k)=>v[k]!=null?v[k]:'{'+k+'}')};
-const tplBlocked=(key,s)=>key==='report'&&!s.pdf_link?'Create the private link first: open the feedback studio and use “Send to client”.':key==='report_file'&&!s.report_link&&!s.pdf_link?'Write the feedback report first, so there is a PDF to attach.':key==='review'&&!s.review_link?'The review link could not be created. Try again.':key==='consult_confirm'&&!s.consult_at?'Set the consultation date and time first, then save it.':'';
+const tplBlocked=(key,s)=>key==='report'&&!s.pdf_link?'Create the private link first: open the report and press “Finish & send”.':key==='report_file'&&!s.report_link&&!s.pdf_link?'Write the feedback report first, so there is a PDF to attach.':key==='review'&&!s.review_link?'The review link could not be created. Try again.':key==='consult_confirm'&&!s.consult_at?'Set the consultation date and time first, then save it.':'';
 
 /* ---- message composer in the client drawer ---- */
 function mstate(s){
@@ -1417,7 +1451,7 @@ function composer(s){
    ${m.tpl==='delay'?`<div class="fld" style="margin:10px 0 0"><label for="dlh">New delivery time promised to the client</label><select id="dlh">${[[3,'Within 3 hours'],[6,'Within 6 hours'],[12,'Within 12 hours'],[24,'Within 24 hours'],[48,'Within 48 hours']].map(([h,l])=>`<option value="${h}" ${st.delayH===h?'selected':''}>${l}</option>`).join('')}</select><span class="ph2">Choose a time you can really keep. The message is updated for you.</span></div>`:''}
    <textarea id="mt" dir="auto" aria-label="Message" placeholder="Choose a message type above, or write your own here.">${esc(m.text)}</textarea>
    ${m.tpl==='report_file'&&!blocked?`<div class="note" style="background:var(--sage);color:var(--txt)" role="status"><b>To attach the PDF:</b> 1. <button type="button" class="chip" style="padding:2px 12px" data-do="dlpdf">Download the PDF</button> 2. Press <b>Open WhatsApp</b> 3. In the chat, tap the paperclip and choose the file.</div>`:''}
-   ${blocked?`<div class="note" role="status">${esc(blocked)}${m.tpl==='report'?` <a href="${studioUrl(s)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Open the studio</a>`:''}</div>`:''}
+   ${blocked?`<div class="note" role="status">${esc(blocked)}${m.tpl==='report'?` <a href="${studioUrl(s)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Open the report</a>`:''}</div>`:''}
    <div class="fld" style="margin-top:10px"><label for="mph">WhatsApp number</label>${phoneField('mph',m.phone)}<span class="ph2" id="mphn">${!phoneOf(s)&&!m.phone?'No mobile number saved for this client. Type one here, or press Add under Client to save it.':hasPh?'Will open WhatsApp chat with '+showPh(normPh(m.phone)):m.phone?'This number does not look right.':''}</span></div>
    <div class="row" style="margin-top:10px"><button class="btn" data-do="wa" ${B} ${!m.text.trim()||!hasPh||blocked?'disabled':''}>Open WhatsApp</button>${isEmail?(st.emailOn?`<button class="btn o" data-do="sendmail" ${B} ${!m.text.trim()||blocked||st.mailing?'disabled':''}>${st.mailing?'<span class="sp"></span> Sending…':'Send email'}</button>`:`<button class="btn o" data-do="mail" ${B} ${!m.text.trim()||blocked?'disabled':''} title="Opens your own email app">Email</button>`):''}<button class="btn o" data-do="copy" ${!m.text.trim()?'disabled':''}>Copy message</button></div>
    <p class="hint" style="margin-top:8px">WhatsApp opens with the message ready. Check it, then press send there.${isEmail?(st.emailOn?' <b>Send email</b> sends it straight away from your Gmail to '+esc(emailOf(s))+'.':' Email opens your own mail app (automatic email is not set up yet).'):''}</p></section>
@@ -1464,7 +1498,7 @@ async function drawerAction(e){
     m.tpl='report';m.text=tplFill('report',m.lang,cur);
     if(direct&&w){m.phone=showPh(ph);try{w.opener=null}catch{}w.location.href=waLink(ph,m.text);drawer();logContact(cur,'whatsapp',ph);askDelivered(cur,'report');return}
     drawer();$('#msc')?.scrollIntoView({behavior:'smooth',block:'center'});if(!ph)toast('No mobile number saved. Type it in the message box, or press Add under Client.',true)}
-  else if(a==='stoppdf'){if(!await confirmBox({title:'Stop sharing this report?',body:'The private link will stop working straight away. You can create a new one from the studio later.',ok:'Stop sharing',danger:true}))return;
+  else if(a==='stoppdf'){if(!await confirmBox({title:'Stop sharing this report?',body:'The private link will stop working straight away. You can create a new one later from the report (“Finish & send”).',ok:'Stop sharing',danger:true}))return;
     try{const j=await api('DELETE','/submissions/'+encodeURIComponent(s.id)+'/pdf');patchLocal(j.submission);st.detail.pdf_link=null;if(m.tpl==='report'){m.tpl='';m.text=''}drawer();toast('Link switched off')}catch(err){if(!err.handled)toast(err.message,true)}}
 }
 // gives the report link a fresh expiry period; sending a link that is expired or about to expire renews it first
