@@ -133,6 +133,8 @@ export async function handleSubmit(req, store) {
   const pki = await pkgInfo(store, b.package), pkg = pki ? pki.id : null;
   const name = str(b.full_name, 200), contact = str(b.contact, 200);
   if (!pkg || !name || !contact) return fail(400, 'Missing required fields');
+  const cf = contactFields(b, contact);
+  if (!cf.phone) return fail(400, 'A valid mobile number is required (we use it for WhatsApp), even when the report goes by email.');
   if (await store.get(keyOf(id))) return json({ ok: true, duplicate: true });   // a retry of the same submission
   if (await overLimit(store, req, 'rl/sub-', LIMITS.submitsPerHour)) return fail(429, 'Too many orders from this connection. Please wait an hour and try again.');
 
@@ -144,7 +146,7 @@ export async function handleSubmit(req, store) {
     id, source: 'site', created_at: t, updated_at: t,
     full_name: name, package: pkg, package_name: pki.name, price_sar: pki.price, list_price: pki.list,
     ...(await promoFor(store, b.promo_code, pki, contact, id)),
-    ...contactFields(b, contact),
+    ...cf,
     payment_reference: str(b.payment_reference, 200), payment_receipt: str(b.payment_receipt, 2000), payment_method: str(b.payment_method, 80),
     language: b.language === 'ar' ? 'ar' : 'en', answers,
     consent_at: b.consent_given === true && b.consent_at && !isNaN(Date.parse(b.consent_at)) ? new Date(b.consent_at).toISOString() : null,

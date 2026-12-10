@@ -137,6 +137,7 @@ When a client records a voice answer or uploads a payment receipt, the website s
 
 ## Sending reports and feedback (WhatsApp and email)
 
+- **Client's choice:** on the website the client picks **Send my report by WhatsApp or Email**. The mobile number is always required (for WhatsApp), and the email is required when they pick Email. The client page shows **Report by** and puts that button first. Manual orders work the same way.
 - **WhatsApp, one tap:** open a client. When the report is ready, the box at the top says **Send report on WhatsApp**. It opens WhatsApp to the client's saved mobile (normalised to international digits, for example `966551234567`) with their name, a short message and the **private report link** already written. You only press Send. Afterwards Basirah asks "Did you send the report?" and marks it delivered.
 - **Private link:** `/r/…` works only for that client, is impossible to guess, and stops working after **14 days**. Sending it again renews it. The client can always ask for a new one from the expired page.
 - **Email:** **Send by email** (top box) or **Send email** (message box) sends the same report or any message **from basirah.ek@gmail.com**, free, through Google Apps Script (about 100 emails a day). Set it up once with `email-relay/README.md`. Until then, **Email** opens your own mail app.
