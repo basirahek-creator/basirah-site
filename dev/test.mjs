@@ -341,4 +341,23 @@ assert.equal((await getF(upUrl)).status, 404);
   assert.ok((await sh('?pkg=consultation')).includes('/og.png')); assert.ok((await sh('')).includes('/og.png'));   // the plain link always shows the Basirah logo
   await adm('PUT', '/api/admin/settings', { ...base, packages: null, promo: null, updated_at: d.settings.updated_at }, token);
 }
+
+// ---- speed limits: one internet address cannot flood uploads or orders (each address and hour counts separately) ----
+{
+  const { LIMITS } = await import('../netlify/lib/core.mjs');
+  const ls = memoryStore();
+  const from = (ip, url, init) => new Request('https://site.test' + url, { ...init, headers: { ...(init.headers || {}), 'x-forwarded-for': ip } });
+  const u = (ip, bytes = Buffer.from('OggS-xyz-0123456789')) => handleUpload(from(ip, '/api/upload', { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: bytes }), ls);
+  for (let i = 0; i < LIMITS.uploadsPerHour; i++) assert.equal((await u('1.1.1.1')).status, 200);
+  assert.equal((await u('1.1.1.1')).status, 429);                       // one more from the same address is refused
+  assert.equal((await u('2.2.2.2')).status, 200);                       // another visitor is not affected
+  const big = Buffer.alloc(4 * 1024 * 1024, 1);                         // size limit: 200 MB an hour
+  let n = 0; while ((await u('3.3.3.3', big)).status === 200) n++;
+  assert.equal(n, Math.floor(LIMITS.uploadBytesPerHour / big.length));
+  const sub = (ip, id) => handleSubmit(from(ip, '/api/submissions', { method: 'POST', body: JSON.stringify({ ...good, submission_id: id }) }), ls);
+  for (let i = 0; i < LIMITS.submitsPerHour; i++) assert.equal((await sub('4.4.4.4', 'BSR-RL' + String(i).padStart(4, '0'))).status, 201);
+  assert.equal((await sub('4.4.4.4', 'BSR-RL0000')).status, 200);       // a retry of an order already received still answers OK
+  assert.equal((await sub('4.4.4.4', 'BSR-RLXXXX')).status, 429);
+  assert.equal((await sub('5.5.5.5', 'BSR-RLYYYY')).status, 201);
+}
 console.log('all core tests passed');

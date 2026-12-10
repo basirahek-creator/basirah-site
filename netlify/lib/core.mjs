@@ -58,14 +58,21 @@ async function checkPromo(store, rawCode, pk, contact) {
   const m = promoMath(c, pk.price);
   return { ok: true, code, type: c.type, value: c.value, base: pk.price, image: c.image || '', free: m.final === 0, once: c.once_per_person === true, pkey, label: c.campaign || c.note || '', campaign: c.campaign || '', ...m };
 }
+/* per-visitor speed limit: at most `max` units per hour from one internet address (units = requests, or bytes for uploads).
+   The address is stored only as a short one-way code. Keys start with promorl/ or rl/ and are never exported. */
+const clientIp = (req) => req.headers.get('x-nf-client-connection-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'x';
+async function overLimit(store, req, prefix, max, units = 1) {
+  const rk = prefix + createHash('sha256').update(clientIp(req)).digest('hex').slice(0, 12) + '-' + Math.floor(Date.now() / 3600000);
+  const n = ((await store.get(rk))?.n || 0) + units;
+  if (n > max) return true;
+  await store.set(rk, { n });
+  return false;
+}
+export const LIMITS = { submitsPerHour: 20, uploadsPerHour: 80, uploadBytesPerHour: 200 * 1024 * 1024 };
 export async function handlePromo(req, store) {
   if (req.method !== 'POST') return fail(405, 'Method not allowed');
   let b; try { b = await req.json(); } catch { return fail(400, 'Invalid JSON'); }
-  const ip = req.headers.get('x-nf-client-connection-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'x';
-  const rk = 'promorl/' + createHash('sha256').update(ip).digest('hex').slice(0, 12) + '-' + Math.floor(Date.now() / 3600000);
-  const n = ((await store.get(rk))?.n || 0) + 1;
-  if (n > 40) return fail(429, 'Too many tries. Please wait a little and try again.');
-  await store.set(rk, { n });
+  if (await overLimit(store, req, 'promorl/', 40)) return fail(429, 'Too many tries. Please wait a little and try again.');
   const pk = await pkgInfo(store, b?.package);
   const r = await checkPromo(store, b?.code, pk, str(b?.contact, 200));
   const { pkey, once, label, campaign, ...pub } = r;                // the browser only needs the price and whether it is free
@@ -118,6 +125,7 @@ export async function handleSubmit(req, store) {
   const name = str(b.full_name, 200), contact = str(b.contact, 200);
   if (!pkg || !name || !contact) return fail(400, 'Missing required fields');
   if (await store.get(keyOf(id))) return json({ ok: true, duplicate: true });   // a retry of the same submission
+  if (await overLimit(store, req, 'rl/sub/', LIMITS.submitsPerHour)) return fail(429, 'Too many orders from this connection. Please wait an hour and try again.');
 
   const answers = Object.keys(b)
     .map((k) => { const m = /^Q(\d{2}) - (.*)$/s.exec(k); return m && typeof b[k] === 'string' ? { n: +m[1], q: m[2].slice(0, 1000), a: b[k].slice(0, 8000) } : null; })
@@ -202,7 +210,7 @@ const MIG_CHUNK = 2_000_000;
 async function handleExport(req, store) {
   const cur = new URL(req.url).searchParams.get('cursor') || '';          // "key" or "key|offset" (a big file is sent in parts)
   const [curKey, curOff] = cur.split('|');
-  const keys = (await store.list('')).filter((k) => !/^promorl\//.test(k) && !k.startsWith('bin:')).sort();
+  const keys = (await store.list('')).filter((k) => !/^(promorl|rl)\//.test(k) && !k.startsWith('bin:')).sort();
   const items = []; let bytes = 0, next = null; const t0 = Date.now();
   for (const key of keys) {
     if (curKey && key < curKey) continue;
@@ -836,6 +844,8 @@ export async function handleUpload(req, store) {
   const buf = Buffer.from(await req.arrayBuffer());
   if (!buf.length) return fail(400, 'The file is empty');
   if (buf.length > MAX_FILE) return fail(413, 'The file is too large (limit 5 MB)');
+  if (await overLimit(store, req, 'rl/upn/', LIMITS.uploadsPerHour) || await overLimit(store, req, 'rl/upb/', LIMITS.uploadBytesPerHour, buf.length))
+    return fail(429, 'Too many files from this connection. Please wait an hour and try again.');
   let id; do { id = randomBytes(12).toString('base64url'); } while (await store.get('uplmeta/' + id));
   await store.setBin('upl/' + id, buf);
   await store.set('uplmeta/' + id, { type, size: buf.length, at: new Date().toISOString(), hash: createHash('sha256').update(buf).digest('hex').slice(0, 32) });
