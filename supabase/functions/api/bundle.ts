@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Built file: paste this whole thing into the Supabase function editor.
+// Do not edit by hand: change netlify/lib/*.mjs, then run: node supabase/build.mjs
 // supabase/functions/api/index.ts
 import { Buffer as Buffer3 } from "node:buffer";
 
@@ -59,6 +60,15 @@ async function checkPromo(store, rawCode, pk, contact) {
   const m = promoMath(c, pk.price);
   return { ok: true, code, type: c.type, value: c.value, base: pk.price, image: c.image || "", free: m.final === 0, once: c.once_per_person === true, pkey, label: c.campaign || c.note || "", campaign: c.campaign || "", ...m };
 }
+var clientIp = (req) => req.headers.get("x-nf-client-connection-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "x";
+async function overLimit(store, req, prefix, max, units = 1) {
+  const rk = prefix + createHash("sha256").update(clientIp(req)).digest("hex").slice(0, 12) + "-" + Math.floor(Date.now() / 36e5);
+  const n = ((await store.get(rk))?.n || 0) + units;
+  if (n > max) return true;
+  await store.set(rk, { n });
+  return false;
+}
+var LIMITS = { submitsPerHour: 20, uploadsPerHour: 80, uploadBytesPerHour: 200 * 1024 * 1024 };
 async function handlePromo(req, store) {
   if (req.method !== "POST") return fail(405, "Method not allowed");
   let b;
@@ -67,11 +77,7 @@ async function handlePromo(req, store) {
   } catch {
     return fail(400, "Invalid JSON");
   }
-  const ip = req.headers.get("x-nf-client-connection-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "x";
-  const rk = "promorl/" + createHash("sha256").update(ip).digest("hex").slice(0, 12) + "-" + Math.floor(Date.now() / 36e5);
-  const n = ((await store.get(rk))?.n || 0) + 1;
-  if (n > 40) return fail(429, "Too many tries. Please wait a little and try again.");
-  await store.set(rk, { n });
+  if (await overLimit(store, req, "promorl/", 40)) return fail(429, "Too many tries. Please wait a little and try again.");
   const pk = await pkgInfo(store, b?.package);
   const r = await checkPromo(store, b?.code, pk, str(b?.contact, 200));
   const { pkey, once, label, campaign, ...pub } = r;
@@ -128,6 +134,7 @@ async function handleSubmit(req, store) {
   const name = str(b.full_name, 200), contact = str(b.contact, 200);
   if (!pkg || !name || !contact) return fail(400, "Missing required fields");
   if (await store.get(keyOf(id))) return json({ ok: true, duplicate: true });
+  if (await overLimit(store, req, "rl/sub-", LIMITS.submitsPerHour)) return fail(429, "Too many orders from this connection. Please wait an hour and try again.");
   const answers = Object.keys(b).map((k) => {
     const m = /^Q(\d{2}) - (.*)$/s.exec(k);
     return m && typeof b[k] === "string" ? { n: +m[1], q: m[2].slice(0, 1e3), a: b[k].slice(0, 8e3) } : null;
@@ -225,7 +232,7 @@ var MIG_CHUNK = 2e6;
 async function handleExport(req, store) {
   const cur = new URL(req.url).searchParams.get("cursor") || "";
   const [curKey, curOff] = cur.split("|");
-  const keys = (await store.list("")).filter((k) => !/^promorl\//.test(k) && !k.startsWith("bin:")).sort();
+  const keys = (await store.list("")).filter((k) => !/^(promorl|rl)\//.test(k) && !k.startsWith("bin:")).sort();
   const items = [];
   let bytes = 0, next = null;
   const t0 = Date.now();
@@ -890,7 +897,10 @@ async function handleSettings(req, store) {
   return res;
 }
 var MAX_PDF = 4e6;
-var pdfLink = (m) => ({ token: m.token, path: "/r/" + m.token, size: m.size, at: m.at, opens: m.opens || 0, opened_at: m.opened_at || null, downloaded_at: m.downloaded_at || null });
+var PDF_DAYS = 14;
+var pdfExpiry = (t = Date.now()) => new Date(t + PDF_DAYS * 864e5).toISOString();
+var pdfExpired = (m, t = Date.now()) => !!m.expires_at && Date.parse(m.expires_at) <= t;
+var pdfLink = (m) => ({ token: m.token, path: "/r/" + m.token, size: m.size, at: m.at, opens: m.opens || 0, opened_at: m.opened_at || null, downloaded_at: m.downloaded_at || null, expires_at: m.expires_at || null, expired: pdfExpired(m) });
 async function dropPdf(store, id) {
   const m = await store.get("pdfmeta/" + id);
   if (m) {
@@ -911,7 +921,7 @@ async function handlePdf(req, store, rec) {
     if (!token) do {
       token = randomBytes(8).toString("base64url");
     } while (await store.get("pdftok/" + token));
-    const meta = { token, size: buf.length, at: t, sid: id, name: str((rec.full_name || "").split(/\s+/)[0], 40), lang: rec.language === "ar" ? "ar" : "en", opens: old?.opens || 0, opened_at: old?.opened_at || null, downloaded_at: old?.downloaded_at || null };
+    const meta = { token, size: buf.length, at: t, sid: id, name: str((rec.full_name || "").split(/\s+/)[0], 40), lang: rec.language === "ar" ? "ar" : "en", opens: old?.opens || 0, opened_at: old?.opened_at || null, downloaded_at: old?.downloaded_at || null, expires_at: pdfExpiry() };
     await store.setBin("pdf/" + token, buf);
     await store.set("pdftok/" + token, { sid: id });
     await store.set("pdfmeta/" + id, meta);
@@ -923,6 +933,15 @@ async function handlePdf(req, store, rec) {
     const m = await store.get("pdfmeta/" + id), buf = m && await store.getBin("pdf/" + m.token);
     if (!buf) return fail(404, "No PDF has been published for this client yet");
     return new Response(buf, { status: 200, headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="Basirah-Report.pdf"', "cache-control": "no-store" } });
+  }
+  if (req.method === "POST") {
+    const m = await store.get("pdfmeta/" + id);
+    if (!m) return fail(404, "No PDF has been published for this client yet");
+    const was = pdfExpired(m), meta = { ...m, expires_at: pdfExpiry() };
+    await store.set("pdfmeta/" + id, meta);
+    const next = { ...rec, history: [...rec.history, { at: t, by: "admin", action: (was ? "Expired report link renewed" : "Report link renewed") + " until " + meta.expires_at.slice(0, 10) }], updated_at: t };
+    await store.set(keyOf(id), next);
+    return json({ pdf_link: pdfLink(meta), submission: next });
   }
   if (req.method === "DELETE") {
     const had = await dropPdf(store, id);
@@ -976,6 +995,14 @@ ${lines.length ? `<div class="q"><p>${both("Questions about your report, or woul
 <script>document.querySelectorAll('[data-set]').forEach(function(b){b.onclick=function(){var l=b.dataset.set,h=document.documentElement;h.lang=l;h.dir=l==='ar'?'rtl':'ltr';document.querySelectorAll('[data-set]').forEach(function(x){x.setAttribute('aria-pressed',x===b)})}})</script>
 </body></html>`;
 }
+function expiredPage(meta, settings) {
+  const ar = meta.lang === "ar", sid = meta.sid || "";
+  const msg = ar ? "\u0627\u0644\u0633\u0644\u0627\u0645 \u0639\u0644\u064A\u0643\u0645\u060C \u0627\u0646\u062A\u0647\u062A \u0635\u0644\u0627\u062D\u064A\u0629 \u0631\u0627\u0628\u0637 \u062A\u0642\u0631\u064A\u0631 \u0628\u0635\u064A\u0631\u0629 \u0627\u0644\u062E\u0627\u0635 \u0628\u064A (" + sid + "). \u0647\u0644 \u064A\u0645\u0643\u0646 \u0625\u0631\u0633\u0627\u0644 \u0631\u0627\u0628\u0637 \u062C\u062F\u064A\u062F\u061F" : "Hello, the link to my Basirah report (" + sid + ") has expired. Could you send me a new one?";
+  const btns = (settings?.whatsapp || []).map((l) => `<a class="b" target="_blank" rel="noopener" href="${H("https://wa.me/" + l.number + "?text=" + encodeURIComponent(msg))}">${H(ar ? "\u0627\u0637\u0644\u0628 \u0631\u0627\u0628\u0637\u0627\u064B \u062C\u062F\u064A\u062F\u0627\u064B \u0639\u0628\u0631 \u0648\u0627\u062A\u0633\u0627\u0628" : "Ask for a new link on WhatsApp")}${settings.whatsapp.length > 1 ? " \xB7 " + H(ar ? l.label_ar || l.label : l.label) : ""}</a>`).join("") || `<a class="b" href="/">${ar ? "\u0627\u0630\u0647\u0628 \u0625\u0644\u0649 \u0645\u0648\u0642\u0639\u0646\u0627" : "Go to our website"}</a>`;
+  return `<!doctype html><html lang="${ar ? "ar" : "en"}" dir="${ar ? "rtl" : "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Basirah</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#FEFAF3;color:#0B4F4C;font:17px/1.6 system-ui,'Segoe UI',Tahoma,sans-serif}main{max-width:440px;background:#fff;border:1px solid #DCD3C0;border-radius:24px;padding:32px 26px;text-align:center}h1{font-size:24px;margin:0 0 8px}p{color:#587571;margin:0 0 20px}.b{display:block;background:#0B4F4C;color:#FEFAF3;border-radius:99px;padding:14px 20px;font-weight:700;text-decoration:none;margin-top:10px}@media(prefers-color-scheme:dark){body{background:#121a19;color:#7fc4bb}main{background:#1b2624;border-color:#33403d}p{color:#a3bab6}.b{background:#7fc4bb;color:#121a19}}</style></head>
+<body><main><h1>${ar ? "\u0627\u0646\u062A\u0647\u062A \u0635\u0644\u0627\u062D\u064A\u0629 \u0647\u0630\u0627 \u0627\u0644\u0631\u0627\u0628\u0637" : "This link has expired"}</h1><p>${ar ? "\u0644\u062D\u0645\u0627\u064A\u0629 \u062E\u0635\u0648\u0635\u064A\u062A\u0643\u060C \u062A\u0639\u0645\u0644 \u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u062A\u0642\u0627\u0631\u064A\u0631 \u0644\u0641\u062A\u0631\u0629 \u0645\u062D\u062F\u0648\u062F\u0629. \u0631\u0627\u0633\u0644\u0646\u0627 \u0648\u0633\u0646\u0631\u0633\u0644 \u0644\u0643 \u0631\u0627\u0628\u0637\u0627\u064B \u062C\u062F\u064A\u062F\u0627\u064B." : "To protect your privacy, report links work for a limited time. Message us and we will send you a new one."}</p>${btns}</main></body></html>`;
+}
 async function handleReport(req, store) {
   if (!["GET", "HEAD"].includes(req.method)) return fail(405, "Method not allowed");
   const segs = new URL(req.url).pathname.split("/").filter(Boolean);
@@ -985,6 +1012,14 @@ async function handleReport(req, store) {
   const ptr = await store.get("pdftok/" + token);
   const meta = ptr && await store.get("pdfmeta/" + ptr.sid);
   if (!meta || meta.token !== token) return nf();
+  if (!meta.expires_at) {
+    meta.expires_at = pdfExpiry();
+    await store.set("pdfmeta/" + ptr.sid, meta);
+  }
+  if (pdfExpired(meta)) {
+    const html = expiredPage(meta, await store.get("settings"));
+    return new Response(req.method === "HEAD" ? null : html, { status: 410, headers: { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
+  }
   const human = req.method === "GET" && !BOT.test(req.headers.get("user-agent") || "");
   const touch = async (field) => {
     if (!human) return;
@@ -1019,6 +1054,8 @@ async function handleUpload(req, store) {
   const buf = Buffer.from(await req.arrayBuffer());
   if (!buf.length) return fail(400, "The file is empty");
   if (buf.length > MAX_FILE) return fail(413, "The file is too large (limit 5 MB)");
+  if (await overLimit(store, req, "rl/upn-", LIMITS.uploadsPerHour) || await overLimit(store, req, "rl/upb-", LIMITS.uploadBytesPerHour, buf.length))
+    return fail(429, "Too many files from this connection. Please wait an hour and try again.");
   let id;
   do {
     id = randomBytes(12).toString("base64url");
@@ -1413,6 +1450,7 @@ function supabaseStore({ url, key, bucket = "basirah", table = "kv", fetchImpl =
       await this.setBin("upl/health-check", Buffer2.from(t));
       const bin = await this.getBin("upl/health-check");
       await this.delete("upl/health-check");
+      await this.delete(k);
       return { table: back && back.t === t, files: !!bin && bin.toString() === t };
     }
   };
