@@ -143,6 +143,9 @@ When a client records a voice answer or uploads a payment receipt, the website s
 - **Send log:** every send is listed under **Messages sent** on the client and stored in the Supabase table `send_log` (client, channel, message, recipient, status, date). Status: *Opened* (WhatsApp or your mail app opened), *Sent* (you confirmed, or the email went out), *Failed* (with the reason).
 - **One-time setup:** in Supabase → SQL Editor, run `supabase/schema.sql` again (safe to repeat). It adds the `send_log` table. `/api/health` shows `"send_log":true` once it exists.
 
+## Dates and times (Riyadh)
+Every date and time in the admin and the report writer is Riyadh time, even on a phone or laptop set to another country. Time boxes say "(Riyadh)". Arabic dates and messages use the Gregorian calendar (for example ١٥ ديسمبر ٢٠٢٦), not Hijri.
+
 ## How it works
 - The client now sees the consent text first (one language, or Arabic and English side by side), must tick the box to continue, and the date and language of their consent are saved on their record.
 - Before contact details, the client reviews all their answers (typed, voice or skipped) and can edit any of them.

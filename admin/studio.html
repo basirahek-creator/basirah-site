@@ -1092,8 +1092,8 @@ function ornament(ctx,cx,y,half){
 function dateParts(){
   try{
     var d=new Date();
-    return {en:d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),
-            ar:d.toLocaleDateString('ar-u-nu-arab',{day:'numeric',month:'long',year:'numeric'})};
+    return {en:d.toLocaleDateString('en-GB',{timeZone:'Asia/Riyadh',day:'numeric',month:'long',year:'numeric'}),
+            ar:d.toLocaleDateString('ar-u-ca-gregory-nu-arab',{timeZone:'Asia/Riyadh',day:'numeric',month:'long',year:'numeric'})};
   }catch(e){return null;}
 }
 function pairLine(ctx,cx,y,en,ar,enFont,arFont,color,sp){
@@ -2079,7 +2079,7 @@ $('btn-fresh').addEventListener('click',function(){
 var lib={db:null,uid:null,isOwner:false,canEdit:false,canWrite:null,docs:[],names:{},user:null,ready:false,delArm:null};
 var toastT=null;
 function toast(t){var n=$('toast');n.textContent=t;n.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){n.hidden=true;},3600);}
-function fmtDate(ms){try{return new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}catch(e){return '';}}
+function fmtDate(ms){try{return new Date(ms).toLocaleDateString('en-GB',{timeZone:'Asia/Riyadh',day:'numeric',month:'short',year:'numeric'});}catch(e){return '';}}
 function libNote(t,err){var n=$('lib-note');n.textContent=t;n.classList.toggle('warn',!!err);}
 async function initLib(){
   var db=await getCap('db');
