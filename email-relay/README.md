@@ -1,9 +1,9 @@
-# Email from ehsankey.ek@gmail.com (free, about 10 minutes, once)
+# Email from basirah.ek@gmail.com (free, about 10 minutes, once)
 
 The admin can send a report or any message by email with one button. The email really comes **from your Gmail**, so it lands in the inbox like a normal email and replies come back to you. It is free: Google Apps Script lets a free Gmail account email about **100 people a day**.
 
 ## 1. Create the relay (in Google)
-1. Sign in to Chrome **as ehsankey.ek@gmail.com**, open **script.google.com**, press **New project**.
+1. Sign in to Chrome **as basirah.ek@gmail.com**, open **script.google.com**, press **New project**.
 2. Name it `Basirah email relay` (top left).
 3. Delete the sample code, paste **all** of `email-relay/Code.gs`, press **Save** (the disk icon).
 4. In the function list at the top, choose **setup**, press **Run**.
@@ -11,7 +11,7 @@ The admin can send a report or any message by email with one button. The email r
 5. Open **Execution log** at the bottom. Copy the long text after `Your EMAIL_RELAY_KEY is:`. Keep it private.
 6. Press **Deploy → New deployment**. Click the gear next to "Select type" and choose **Web app**.
    - Description: `relay`
-   - Execute as: **Me (ehsankey.ek@gmail.com)**
+   - Execute as: **Me (basirah.ek@gmail.com)**
    - Who has access: **Anyone** (the secret key is what protects it)
    Press **Deploy**, then copy the **Web app URL** (it ends in `/exec`).
 

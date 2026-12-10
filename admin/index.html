@@ -410,8 +410,13 @@ const badge=(m,k)=>{const [t,c]=m[k]||[k,'grey'];return `<span class="bd ${c}"><
 const WAMOB=/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent||'');
 const waLink=(ph,txt)=>WAMOB?'https://wa.me/'+(ph||'')+(txt?(ph?'?':'?')+'text='+encodeURIComponent(txt):''):'https://web.whatsapp.com/send?'+(ph?'phone='+ph+'&':'')+(txt?'text='+encodeURIComponent(txt):'');
 const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'';
-const dtf=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
-const dyf=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+/* All dates follow Riyadh time (UTC+3, no daylight saving), whatever the device clock says. Arabic dates use the Gregorian calendar. */
+const TZ='Asia/Riyadh',RYO=3*HOUR,ARL='ar-SA-u-ca-gregory';
+const dtf=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+const dyf=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,day:'2-digit',month:'short',year:'numeric'});
+const toRiy=iso=>{if(!iso)return '';const t=Date.parse(iso);return isNaN(t)?'':new Date(t+RYO).toISOString().slice(0,16)};   // ISO -> "YYYY-MM-DDTHH:MM" Riyadh wall clock, for datetime-local boxes
+const fromRiy=v=>{if(!v)return '';const t=Date.parse(v.slice(0,16)+':00Z');return isNaN(t)?'':new Date(t-RYO).toISOString()};   // datetime-local box (Riyadh) -> ISO
+const riyDay=t=>Math.floor((t+RYO)/DAY);   // day number in Riyadh
 const fmtD=i=>i?dtf.format(new Date(i)):'—',fmtDay=i=>i?dyf.format(new Date(i)):'—';
 const money=n=>'SAR '+Number(n||0).toLocaleString('en-US');
 const dueAt=s=>s.payment_status==='verified'&&s.report_status!=='delivered'&&s.verified_at?Date.parse(s.verified_at)+DAY:null;
@@ -481,7 +486,7 @@ function renderNav(){
 }
 function go(v,f){if(v==='delivery')v='overview';   // the delivery queue now lives on Today
   st.view=v;if(v==='reviews')st.reviews=null;if(f)Object.assign(st,{q:'',fPay:'',fRep:'',fPkg:'',page:1},f);history.replaceState(null,'','#'+v);renderNav();renderBody();window.scrollTo(0,0)}
-function head(t,p,acts=''){return `<div class="hd"><div><h1>${t}</h1><p>${p}</p></div><div class="acts">${st.at?`<span class="upd">Updated ${st.at.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</span>`:''}${acts}<button class="ib" id="rf" aria-label="Refresh" title="Refresh">${st.loading?'<span class="sp"></span>':ic('refresh')}</button></div></div>${alarmHtml()}`}
+function head(t,p,acts=''){return `<div class="hd"><div><h1>${t}</h1><p>${p}</p></div><div class="acts">${st.at?`<span class="upd">Updated ${st.at.toLocaleTimeString('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})}</span>`:''}${acts}<button class="ib" id="rf" aria-label="Refresh" title="Refresh">${st.loading?'<span class="sp"></span>':ic('refresh')}</button></div></div>${alarmHtml()}`}
 function bindHead(){const r=$('#rf');if(r)r.onclick=()=>load()}
 function errBanner(){return st.error?`<div class="banner" role="alert"><span>${esc(st.error)}</span><button class="btn sm o" id="retry">Try again</button></div>`:''}
 function bindErr(){const r=$('#retry');if(r)r.onclick=()=>load()}
@@ -671,8 +676,8 @@ function vInsights(m){
   /* time buckets */
   const monthly=!R&&(now-first)>150*DAY,step=(R&&R<=31)||(!R&&(now-first)<=31*DAY)?DAY:7*DAY;
   let bk=[];
-  if(monthly){let d=new Date(first);d=new Date(d.getFullYear(),d.getMonth(),1);while(d.getTime()<=now){const n=new Date(d.getFullYear(),d.getMonth()+1,1);bk.push({a:d.getTime(),b:n.getTime(),l:d.toLocaleDateString('en-GB',{month:'short',year:'2-digit'})});d=n}}
-  else{const e=new Date();e.setHours(23,59,59,999);const end=e.getTime()+1;let n=Math.max(1,Math.ceil((end-start)/step));n=Math.min(n,60);for(let i=n-1;i>=0;i--){const b=end-i*step,a=b-step;bk.push({a,b,l:new Date(a+(step>DAY?0:0)).toLocaleDateString('en-GB',{day:'numeric',month:'short'})})}}
+  if(monthly){const f=new Date(first+RYO);let y=f.getUTCFullYear(),m=f.getUTCMonth();for(;;){const a=Date.UTC(y,m,1)-RYO;if(a>now)break;const b=Date.UTC(y,m+1,1)-RYO;bk.push({a,b,l:new Date(a).toLocaleDateString('en-GB',{timeZone:TZ,month:'short',year:'2-digit'})});m++}}
+  else{const end=(riyDay(Date.now())+1)*DAY-RYO;let n=Math.max(1,Math.ceil((end-start)/step));n=Math.min(n,60);for(let i=n-1;i>=0;i--){const b=end-i*step,a=b-step;bk.push({a,b,l:new Date(a).toLocaleDateString('en-GB',{timeZone:TZ,day:'numeric',month:'short'})})}}
   const series=bk.map(b=>({l:b.l,rev:all.filter(x=>x.payment_status==='verified'&&inR(x.verified_at,b.a,b.b)).reduce((t,x)=>t+x.price_sar,0),n:all.filter(x=>inR(x.created_at,b.a,b.b)).length}));
   const chart=(key,cls,fmt,label)=>{const mx=Math.max(1,...series.map(x=>x[key])),tot=series.reduce((t,x)=>t+x[key],0);
     return `<div class="bars ${cls}" role="img" aria-label="${label}: ${series.map(x=>x.l+' '+fmt(x[key])).join(', ')}">${series.map(x=>`<i class="${x[key]?'':'z'}" style="height:${Math.max(x[key]?4:0,x[key]/mx*100)}%" title="${esc(x.l)}: ${esc(fmt(x[key]))}"></i>`).join('')}</div>
@@ -802,8 +807,7 @@ function rvQuestions(m,box){
 /* Packages: stats, plus an editor to add packages, offers, ribbons and what is included */
 const newPk=()=>({id:'new'+Math.random().toString(36).slice(2,6),price:300,name:'New package',name_ar:'باقة جديدة',desc:'',desc_ar:'',hidden:false,features:[],badge:'',badge_ar:'',featured:false,consult:false,sale_price:null,sale_ends:''});
 const pkFull=p=>({features:[],badge:'',badge_ar:'',featured:false,consult:p.id==='consultation',sale_price:null,sale_ends:'',...p,features:(p.features||[]).map(f=>({...f}))});
-const toLoc=iso=>{if(!iso)return '';const d=new Date(iso),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes())};
-const fromLoc=v=>{if(!v)return '';const d=new Date(v);return isNaN(d)?'':d.toISOString()};
+const toLoc=toRiy,fromLoc=fromRiy;
 const saleLive=p=>+p.sale_price>0&&+p.sale_price<+p.price&&(!p.sale_ends||Date.parse(p.sale_ends)>Date.now());
 function vPackages(m){
   if(!st.loaded&&!st.error){m.innerHTML=head('Packages','Loading…')+loadingRows();return}
@@ -842,7 +846,7 @@ function pkEditor(m){
     <div class="g2">${f('pk'+i+'n','Name (English)','packages.'+i+'.name',p.name)}${f('pk'+i+'na','Name (Arabic)','packages.'+i+'.name_ar',p.name_ar,{rtl:1})}</div>
     <div class="g2">${f('pk'+i+'d','Short description (English)','packages.'+i+'.desc',p.desc,{area:1})}${f('pk'+i+'da','Short description (Arabic)','packages.'+i+'.desc_ar',p.desc_ar,{area:1,rtl:1})}</div>
     <div class="g2">${f('pk'+i+'p','Normal price (SAR)','packages.'+i+'.price',p.price,{num:1})}${f('pk'+i+'sp','Offer price (SAR) – optional','packages.'+i+'.sale_price',p.sale_price||'',{num:1,ph:'e.g. '+Math.round(p.price*0.8)})}</div>
-    <div class="g2"><div class="fld"><label for="pk${i}se">Offer ends – optional</label><input id="pk${i}se" type="datetime-local" data-dt="packages.${i}.sale_ends" value="${toLoc(p.sale_ends)}"></div><p class="hint" style="align-self:end;margin:0 0 8px">${+p.sale_price?'Clients see the normal price crossed out, the offer price, the % saved and a live countdown. With no end date the offer stays until you clear it.':'Add an offer price to show a crossed-out price and a countdown.'}</p></div>
+    <div class="g2"><div class="fld"><label for="pk${i}se">Offer ends (Riyadh time) – optional</label><input id="pk${i}se" type="datetime-local" data-dt="packages.${i}.sale_ends" value="${toLoc(p.sale_ends)}"></div><p class="hint" style="align-self:end;margin:0 0 8px">${+p.sale_price?'Clients see the normal price crossed out, the offer price, the % saved and a live countdown. With no end date the offer stays until you clear it.':'Add an offer price to show a crossed-out price and a countdown.'}</p></div>
     <div class="g2">${f('pk'+i+'b','Ribbon (English), e.g. Most popular','packages.'+i+'.badge',p.badge,{max:24})}${f('pk'+i+'ba','Ribbon (Arabic)','packages.'+i+'.badge_ar',p.badge_ar,{rtl:1,max:24})}</div>
     ${imgFld(p.image,i)}
     <div class="fld"><label>What is included (shown as a check-list)</label>${(p.features||[]).map((x,j)=>`<div class="frow"><input data-k="packages.${i}.features.${j}.en" value="${esc(x.en)}" maxlength="90" placeholder="English" aria-label="Item ${j+1} English"><input dir="rtl" data-k="packages.${i}.features.${j}.ar" value="${esc(x.ar)}" maxlength="90" placeholder="العربية" aria-label="Item ${j+1} Arabic"><button class="ib" data-df="${i}:${j}" aria-label="Remove item">✕</button></div>`).join('')}
@@ -903,7 +907,7 @@ function vPromos(m){
      <div class="g2"><div class="fld"><label for="ct${i}">Takes off</label><select id="ct${i}" data-c="type"><option value="percent" ${c.type==='percent'?'selected':''}>A percentage (%)</option><option value="fixed" ${c.type==='fixed'?'selected':''}>A fixed amount (SAR)</option><option value="free" ${c.type==='free'?'selected':''}>Everything: free access (no payment)</option></select></div>
       ${c.type==='free'?'<div class="fld"><label>Discount</label><p class="hint" style="margin:10px 0 0"><b>100%.</b> The client pays nothing and skips the payment step.</p></div>':`<div class="fld"><label for="cv${i}">${c.type==='percent'?'Percent off (1–90)':'Riyals off'}</label><input id="cv${i}" data-c="value" type="number" inputmode="numeric" min="1" value="${esc(c.value)}"></div>`}</div>
      <div class="fld"><label>Works on</label><div class="chips">${pks.map(p=>`<label class="chp"><input type="checkbox" data-cp="${i}:${esc(p.id)}" ${(c.packages||[]).includes(p.id)?'checked':''}><span>${esc(p.name)}</span></label>`).join('')}</div><p class="hint" style="margin:4px 0 0">${(c.packages||[]).length?'Only the ticked packages.':'Nothing ticked means every package.'}</p></div>
-     <div class="g2"><div class="fld"><label for="cs${i}">Starts – optional</label><input id="cs${i}" type="datetime-local" data-cdt="starts_at" value="${toLoc(c.starts_at)}"></div><div class="fld"><label for="ce${i}">Ends – optional</label><input id="ce${i}" type="datetime-local" data-cdt="ends_at" value="${toLoc(c.ends_at)}"></div></div>
+     <div class="g2"><div class="fld"><label for="cs${i}">Starts (Riyadh time) – optional</label><input id="cs${i}" type="datetime-local" data-cdt="starts_at" value="${toLoc(c.starts_at)}"></div><div class="fld"><label for="ce${i}">Ends (Riyadh time) – optional</label><input id="ce${i}" type="datetime-local" data-cdt="ends_at" value="${toLoc(c.ends_at)}"></div></div>
      <div class="g2"><div class="fld"><label for="cm${i}">Limit of uses (0 = no limit)</label><input id="cm${i}" data-c="max_uses" type="number" inputmode="numeric" min="0" value="${esc(c.max_uses)}"><p class="hint" style="margin:4px 0 0">Used so far: <b>${u}</b>${c.max_uses>0?' of '+c.max_uses+' ('+Math.max(0,c.max_uses-u)+' left)':''}</p>${(()=>{const mine=(st.subs||[]).filter(x=>x.promo_code===c.code);return mine.length?`<p class="hint" style="margin:2px 0 0">Orders: <b>${mine.length}</b> · delivered: <b>${mine.filter(x=>x.report_status==='delivered').length}</b> · given away: <b>${money(mine.reduce((a,x)=>a+(x.discount_sar||0),0))}</b></p>`:''})()}</div>
       <div class="fld"><label for="cn${i}">Note to yourself (clients never see it)</label><input id="cn${i}" data-c="note" value="${esc(c.note)}" maxlength="100" placeholder="e.g. Instagram story, October"></div></div>
      <div class="fld"><label for="ck${i}">Campaign name – optional (appears in your reports)</label><input id="ck${i}" data-c="campaign" value="${esc(c.campaign||'')}" maxlength="40" placeholder="e.g. Ramadan giveaway"></div>
@@ -918,7 +922,7 @@ function vPromos(m){
     <label class="chk"><input type="checkbox" id="anon" ${B.on?'checked':''}><span>Show the announcement bar</span></label>
     <div class="g2"><div class="fld"><label for="ane">Text (English)</label><input id="ane" data-b="en" value="${esc(B.en)}" maxlength="160"></div><div class="fld"><label for="ana">Text (Arabic)</label><input id="ana" dir="rtl" data-b="ar" value="${esc(B.ar)}" maxlength="160"></div></div>
     ${imgFld(B.image,'banner')}<p class="hint" style="margin:-6px 0 12px">Shown as an offer poster above the packages while the announcement is on.</p>
-    <div class="fld"><label for="and">Hide it automatically on – optional</label><input id="and" type="datetime-local" data-bdt="ends_at" value="${toLoc(B.ends_at)}"></div>
+    <div class="fld"><label for="and">Hide it automatically on (Riyadh time) – optional</label><input id="and" type="datetime-local" data-bdt="ends_at" value="${toLoc(B.ends_at)}"></div>
     <div class="hint" style="margin-top:10px">Need an idea? Tap one to use it:</div><div class="row">${PROMO_EX.map((x,i)=>`<button class="btn sm o" data-ex="${i}">${esc(x.en.slice(0,34))}…</button>`).join('')}</div>
     <div class="hint" style="margin:14px 0 6px">Preview</div><div id="anp">${bar(B.en)}</div>
     <div class="row" style="margin-top:12px"><button class="btn sm o" id="ashare">Share on WhatsApp</button></div></section>
@@ -1000,7 +1004,7 @@ function pickImg(done){
 const imgFld=(path,key)=>`<div class="fld imgf"><label>Picture (optional)</label><div class="imgr">${path?`<img src="${esc(path)}" alt="Picture preview">`:'<div class="imgph">No picture</div>'}<div class="imgb"><button type="button" class="btn sm o" data-img="${key}">${path?'Change picture':'Choose picture'}</button>${path?`<button type="button" class="btn sm o" data-imgx="${key}">Remove</button>`:''}<p class="hint" style="margin:6px 0 0">Wide pictures work best (about 1200 × 630). We crop and shrink it for you.</p></div></div></div>`;
 
 /* ---- Share an offer or promo code on WhatsApp ---- */
-const fmtShareDate=(iso,L)=>{try{return new Intl.DateTimeFormat(L==='ar'?'ar-SA':'en-GB',{dateStyle:'long',timeStyle:'short'}).format(new Date(iso))}catch(e){return iso}};
+const fmtShareDate=(iso,L)=>{try{return new Intl.DateTimeFormat(L==='ar'?ARL:'en-GB',{timeZone:TZ,dateStyle:'long',timeStyle:'short'}).format(new Date(iso))}catch(e){return iso}};
 const numL=(n,L)=>L==='ar'?String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]):String(n);
 function shareText(kind,it,L,who){
   if(kind==='ann'){const ar=L==='ar',tx=(ar?it.ar||it.en:it.en||it.ar)||'',hi=who?(ar?`أهلاً ${who} 🌿\n`:`Hello ${who} 🌿\n`):(ar?'السلام عليكم 🌿\n':'Peace be upon you 🌿\n'),biz=(st.cfg&&st.cfg.business_name)||'Basirah';return `${hi}📣 ${tx}\n\n${ar?'تعرّف على الباقات 👇':'See what is on offer 👇'}\n${location.origin}/s?ann=1\n\n✨ ${biz}${ar?' من إحسان\nبصيرة… لترى نفسك بوضوح':' by EhsanKey\nSee yourself clearly.'}`}
@@ -1073,7 +1077,7 @@ function addDialog(){
     const free=g('afree').checked;
     if(!free&&v('a7')&&!safeUrl(v('a7')))return bad('a7','The receipt link must start with http:// or https://');
     const b=g('as');b.disabled=true;b.innerHTML='<span class="sp"></span> Recording…';
-    try{const j=await api('POST','/submissions',{full_name:v('a1'),contact_method:ph?'WhatsApp':'Email',contact:ph||em,email:em,phone:ph,package:v('a4'),created_at:v('a5')||undefined,payment_reference:free?'':v('a6'),payment_receipt:free?'':v('a7'),free,free_reason:free?v('afr'):undefined,notes:('Recorded manually ('+v('a9')+').'+(v('a8')?'\n'+v('a8'):''))});
+    try{const j=await api('POST','/submissions',{full_name:v('a1'),contact_method:ph?'WhatsApp':'Email',contact:ph||em,email:em,phone:ph,package:v('a4'),created_at:v('a5')?v('a5')+'T12:00:00+03:00':undefined,payment_reference:free?'':v('a6'),payment_receipt:free?'':v('a7'),free,free_reason:free?v('afr'):undefined,notes:('Recorded manually ('+v('a9')+').'+(v('a8')?'\n'+v('a8'):''))});
       st.subs.unshift(j.submission);st.subs.sort(SORTS.new[1]);done();renderNav();renderBody();toast('Order recorded');openDrawer(j.submission.id)}
     catch(err){if(err.handled)return;b.disabled=false;b.textContent='Record order';$('#ae',o).textContent=err.message}};
   document.body.appendChild(o);$('#a1',o).focus();
@@ -1195,7 +1199,7 @@ function drawer(){
     <div class="row"><button class="btn sm o" id="rn" ${B} ${!verified||s.report_status==='delivered'?'disabled':''}>${NEXT[s.report_status]?NEXT[s.report_status][0]:'Delivered'}</button>
      <button class="btn sm o" id="rb" ${B} ${s.report_status==='not_started'?'disabled':''}>Move back a step</button></div></details></section>
    ${s.consult_status?`<section class="sec"><h3>Consultation call</h3><div class="fgrid" style="margin-top:0"><div class="fld"><label for="cs">Status</label><select id="cs">${Object.entries(CONL).map(([k,v])=>`<option value="${k}" ${s.consult_status===k?'selected':''}>${v}</option>`).join('')}</select></div>
-    <div class="fld"><label for="ca">Date and time</label><input id="ca" type="datetime-local" value="${s.consult_at?toLocalInput(s.consult_at):''}"></div></div>
+    <div class="fld"><label for="ca">Date and time (Riyadh)</label><input id="ca" type="datetime-local" value="${s.consult_at?toLocalInput(s.consult_at):''}"></div></div>
     ${s.consult_at?'':`<p style="margin-top:8px"><button type="button" class="chip" data-do="csug">Suggest ${esc(fmtSug(nextSlot()))}</button></p>`}
     <p class="hint" style="margin-top:8px">Changes save by themselves.</p></section>`:''}
    <section class="sec"><h3>Notes</h3><textarea id="nt" aria-label="Notes" maxlength="4000" placeholder="Anything worth remembering about this client">${esc(s.notes)}</textarea><p class="hint" style="margin-top:6px">Saves by itself when you click outside the box.</p></section>
@@ -1222,7 +1226,7 @@ function drawer(){
     if(s.report_status==='delivered'&&!await confirmBox({title:'Undo delivery?',body:'This removes the delivered status so you can correct it. The client is not notified.',ok:'Undo delivery'}))return;
     act({report_status:to},'Moved back to “'+REPL[to][0]+'”')};
   // consultation and notes save by themselves (no Save buttons)
-  const saveConsult=()=>patchById(s.id,{consult_status:g('cs').value,consult_at:g('ca').value?new Date(g('ca').value).toISOString():null},'Consultation saved ✓').then(ok=>{if(ok)drawer()});
+  const saveConsult=()=>patchById(s.id,{consult_status:g('cs').value,consult_at:g('ca').value?fromRiy(g('ca').value)||null:null},'Consultation saved ✓').then(ok=>{if(ok)drawer()});
   if(g('cs'))g('cs').onchange=saveConsult;if(g('ca'))g('ca').onchange=saveConsult;
   g('nt').onchange=()=>{if(g('nt').value!==(st.detail.notes||''))patchById(s.id,{notes:g('nt').value},'Notes saved ✓')};
   if(g('sv'))g('sv').onclick=()=>summaryView(s);
@@ -1265,7 +1269,7 @@ function summaryView(s){
   const kd=e=>{if(e.key==='Escape'){e.stopPropagation();done()}};document.addEventListener('keydown',kd,true);
   document.body.appendChild(o);$('#smc',o).onclick=done;$('#smp',o).onclick=()=>window.print();$('#smc',o).focus();
 }
-function toLocalInput(iso){const d=new Date(iso),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
+const toLocalInput=toRiy;
 
 /* ============ settings + messages to clients ============ */
 /* Country calling codes: [id, code, English name, Arabic name]. Saudi Arabia first, then the rest A to Z. */
@@ -1385,12 +1389,12 @@ async function loadCfg(force){
 }
 const tplEffective=(key,lang)=>((st.cfg&&st.cfg.templates&&st.cfg.templates[key]&&st.cfg.templates[key][lang])||DEF_TPL[key][lang]);
 st.delayH=st.delayH||12;
-function newDue(lang){const t=new Date(Date.now()+st.delayH*HOUR);const day=new Date(t);day.setHours(0,0,0,0);const today=new Date();today.setHours(0,0,0,0);const diff=Math.round((day-today)/DAY);
-  const tm=t.toLocaleTimeString(lang==='ar'?'ar-SA':'en-US',{hour:'numeric',minute:'2-digit',hour12:true});
-  const dd=diff<=0?(lang==='ar'?'اليوم':'today'):diff===1?(lang==='ar'?'غداً':'tomorrow'):t.toLocaleDateString(lang==='ar'?'ar-SA':'en-GB',{weekday:'long',day:'numeric',month:'long'});
+function newDue(lang){const t=new Date(Date.now()+st.delayH*HOUR);const diff=riyDay(t.getTime())-riyDay(Date.now());
+  const tm=t.toLocaleTimeString(lang==='ar'?ARL:'en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',hour12:true});
+  const dd=diff<=0?(lang==='ar'?'اليوم':'today'):diff===1?(lang==='ar'?'غداً':'tomorrow'):t.toLocaleDateString(lang==='ar'?ARL:'en-GB',{timeZone:TZ,weekday:'long',day:'numeric',month:'long'});
   return lang==='ar'?'بإذن الله '+dd+' قبل الساعة '+tm:'by '+dd+' at '+tm}
 function tplVars(s,lang){
-  const d=s.consult_at?new Date(s.consult_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB',{dateStyle:'full',timeStyle:'short'}):'';
+  const d=s.consult_at?new Date(s.consult_at).toLocaleString(lang==='ar'?ARL:'en-GB',{timeZone:TZ,dateStyle:'full',timeStyle:'short'}):'';
   return{name:(s.full_name||'').trim().split(/\s+/)[0],business:(st.cfg&&st.cfg.business_name)||'Basirah',code:s.id,link:s.pdf_link?location.origin+s.pdf_link.path:'',site:location.origin+'/s',review:s.review_link?location.origin+s.review_link.path:'',date:d,newdue:newDue(lang),reason:s.reject_reason?(lang==='ar'?'\nالسبب: ':'\nReason: ')+s.reject_reason:''};
 }
 const tplFill=(key,lang,s)=>{if(key==='received'&&s.is_free)key='received_free';const v=tplVars(s,lang);v.site=location.origin+'/s?m='+key+'&l='+lang+'&v=2';return tplEffective(key,lang).replace(/\{(\w+)\}/g,(_,k)=>v[k]!=null?v[k]:'{'+k+'}')};

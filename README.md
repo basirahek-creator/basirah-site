@@ -139,9 +139,12 @@ When a client records a voice answer or uploads a payment receipt, the website s
 
 - **WhatsApp, one tap:** open a client. When the report is ready, the box at the top says **Send report on WhatsApp**. It opens WhatsApp to the client's saved mobile (normalised to international digits, for example `966551234567`) with their name, a short message and the **private report link** already written. You only press Send. Afterwards Basirah asks "Did you send the report?" and marks it delivered.
 - **Private link:** `/r/…` works only for that client, is impossible to guess, and stops working after **14 days**. Sending it again renews it. The client can always ask for a new one from the expired page.
-- **Email:** **Send by email** (top box) or **Send email** (message box) sends the same report or any message **from ehsankey.ek@gmail.com**, free, through Google Apps Script (about 100 emails a day). Set it up once with `email-relay/README.md`. Until then, **Email** opens your own mail app.
+- **Email:** **Send by email** (top box) or **Send email** (message box) sends the same report or any message **from basirah.ek@gmail.com**, free, through Google Apps Script (about 100 emails a day). Set it up once with `email-relay/README.md`. Until then, **Email** opens your own mail app.
 - **Send log:** every send is listed under **Messages sent** on the client and stored in the Supabase table `send_log` (client, channel, message, recipient, status, date). Status: *Opened* (WhatsApp or your mail app opened), *Sent* (you confirmed, or the email went out), *Failed* (with the reason).
 - **One-time setup:** in Supabase → SQL Editor, run `supabase/schema.sql` again (safe to repeat). It adds the `send_log` table. `/api/health` shows `"send_log":true` once it exists.
+
+## Dates and times (Riyadh)
+Every date and time in the admin and the report writer is Riyadh time, even on a phone or laptop set to another country. Time boxes say "(Riyadh)". Arabic dates and messages use the Gregorian calendar (for example ١٥ ديسمبر ٢٠٢٦), not Hijri.
 
 ## How it works
 - The client now sees the consent text first (one language, or Arabic and English side by side), must tick the box to continue, and the date and language of their consent are saved on their record.
